@@ -8,6 +8,15 @@ license = "EUPL-1.2"
 publish = false
 
 
+# Small release binaries; debug and test builds are unaffected.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+# No unwinding; ratatui's panic hook still restores the terminal first.
+panic = "abort"
+
 [dependencies]
 anyhow = "1"
 clap = { version = "4.6", features = ["derive", "env"] }
