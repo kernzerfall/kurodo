@@ -1,0 +1,29 @@
+# cargo-about: third-party license notices for the binaries we ship.
+# Generated at package build time (not in git), from the repository root:
+#   cargo about generate --fail -c packaging/about.toml -o packaging/THIRD-PARTY-LICENSES packaging/about.hbs
+# A dependency under a license not listed here makes generation fail.
+
+accepted = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CDLA-Permissive-2.0",
+    "WTFPL",
+]
+
+# Everything we ship: Arch (gnu), Linux musl and Windows.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "x86_64-pc-windows-gnu",
+]
+
+ignore-build-dependencies = false
+ignore-dev-dependencies = true
+# kurodo itself (publish = false) is covered by LICENSE.
+private = { ignore = true }

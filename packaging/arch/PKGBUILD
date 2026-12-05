@@ -8,7 +8,7 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/kernzerfall/kurodo'
 license=('EUPL-1.2')
 depends=('glibc' 'libgcc')
-makedepends=('cargo' 'git')
+makedepends=('cargo' 'cargo-about' 'git')
 optdepends=('anki: the app kurodo syncs into, with the AnkiConnect add-on')
 source=("git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')
@@ -24,6 +24,8 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release --all-features
+  cargo about generate --frozen --fail -c packaging/about.toml \
+    -o packaging/THIRD-PARTY-LICENSES packaging/about.hbs
 }
 
 check() {
@@ -36,5 +38,5 @@ package() {
   cd "$pkgname"
   install -Dm0755 -t "$pkgdir/usr/bin/" "target/release/$pkgname"
   install -Dm0644 -t "$pkgdir/usr/share/doc/$pkgname/" README.md ARCHITECTURE.md
-  install -Dm0644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE packaging/THIRD-PARTY-LICENSES
 }

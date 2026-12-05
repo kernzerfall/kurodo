@@ -320,6 +320,15 @@ about media referenced in fields but missing from `media/`.
 `cargo test` runs offline against the fixture kura. Code layout, data flow
 and extension points: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+Every package ships `THIRD-PARTY-LICENSES`, the licenses of all bundled
+crates. It is generated at build time and not kept in git; the PKGBUILD does
+this itself. By hand (a license not accepted in `packaging/about.toml` makes
+it fail):
+
+```sh
+cargo about generate --fail -c packaging/about.toml -o packaging/THIRD-PARTY-LICENSES packaging/about.hbs
+```
+
 ## License
 
 [EUPL-1.2](LICENSE)
