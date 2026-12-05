@@ -1,0 +1,38 @@
+notetype "vocab"
+deck "Vocab"
+tags "test"
+
+note id="1721bd3da9" {
+    Word "触れる"
+    Reading "ふれる"
+    Meaning "touch, feel [neutral–formal]"
+    Example "[生|う]まれて[初|はじ]めて[雪|ゆき]に<<触れた>>。"
+    Notes """
+        [文化|ぶんか]に触れる – experience a culture
+        [目|め]に触れる – be seen, catch the eye
+        [話題|わだい]に触れる – touch on a topic
+        [法|ほう]に触れる – break the law
+        [琴線|きんせん]に触れる – strike a chord
+        [逆鱗|げきりん]に触れる – incur someone's wrath
+        [手|て]を触れないでください – Please do not touch
+        Basic sense: が = whatever makes contact, に = what is contacted
+        More formal than 触る
+        Intransitive, ichidan
+        [電線|でんせん]が[枝|えだ]に触れている
+        End of notes.
+        """
+}
+
+note id="69a9a5adbf" {
+    Word "触る"
+    Reading "さわる"
+    Pitch "LHHH"
+    Meaning "touch, feel, handle [casual]"
+    Example "[猫|ねこ]を<<触って>>もいい？"
+}
+
+note id="9c1609a499" {
+    Word "世界"
+    Reading "せかい"
+    Meaning "world"
+}

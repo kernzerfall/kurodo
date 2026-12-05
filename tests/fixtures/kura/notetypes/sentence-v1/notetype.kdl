@@ -1,0 +1,15 @@
+// A second note type, to test kuras that mix note types.
+name "kurodo test sentence v1"
+
+fields {
+    Sentence markup=#true
+    Translation
+}
+
+summary "Sentence" "Translation"
+css "../_shared/base.css" "style.css"
+
+template "Read" {
+    front "front.html"
+    back "back.html"
+}

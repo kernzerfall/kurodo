@@ -1,0 +1,18 @@
+name "kurodo test vocab"
+
+fields {
+    Word
+    Reading
+    Pitch pitch-of="Reading"   // L/H per mora + 1 for the particle
+    Meaning
+    Example markup=#true
+    Notes markup=#true
+}
+
+dupe-key "Word" "Reading"
+css "../_shared/base.css" "style.css"
+
+template "Recognition" {
+    front "front.html"
+    back "back.html"
+}

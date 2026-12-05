@@ -1,0 +1,4 @@
+// Test fixture: a tiny kura used by kurodo's own tests.
+name "kurodo-test"
+anki-url "http://127.0.0.1:8765"
+default-file "sample"

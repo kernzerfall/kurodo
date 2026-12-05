@@ -1,0 +1,12 @@
+notetype "sentence-v1"
+deck "Sentences"
+
+note id="5e47e2ce01" {
+    Sentence "[雪|ゆき]に<<触れた>>。"
+    Translation "I touched snow."
+}
+
+note id="5e47e2ce02" {
+    Sentence "[世界|せかい]は[広|ひろ]い。"
+    Translation "The world is wide."
+}

@@ -1,0 +1,12 @@
+# Cargo build output. Cargo.lock is committed (kurodo is a binary).
+/target
+
+# Editors
+*.swp
+*.swo
+*~
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,8 @@
+notetype "vocab"
+deck "Vocab::More"
+
+note id="cfc71da161" {
+    Word "異世界"
+    Reading "いせかい"
+    Meaning "another world"
+}
