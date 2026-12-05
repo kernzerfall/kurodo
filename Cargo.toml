@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Anki depot manager: keep notes, note types and styling as plain KDL files, manage them in the terminal, sync them to Anki. Built-in ruby (furigana) markup."
 repository = "https://github.com/kernzerfall/kurodo"
+license = "EUPL-1.2"
 publish = false
 
 [dependencies]

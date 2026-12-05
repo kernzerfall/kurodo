@@ -319,3 +319,7 @@ about media referenced in fields but missing from `media/`.
 
 `cargo test` runs offline against the fixture kura. Code layout, data flow
 and extension points: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## License
+
+[EUPL-1.2](LICENSE)
