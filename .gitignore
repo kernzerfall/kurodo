@@ -1,6 +1,9 @@
 # Cargo build output. Cargo.lock is committed (kurodo is a binary).
 /target
 
+# Release archives (packaging/release.sh)
+/dist
+
 # Generated while packaging (see packaging/about.toml)
 /packaging/THIRD-PARTY-LICENSES
 

@@ -340,10 +340,16 @@ about media referenced in fields but missing from `media/`.
 `cargo test` runs offline against the fixture kura. Code layout, data flow
 and extension points: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Every package ships `THIRD-PARTY-LICENSES`, the licenses of all bundled
-crates. It is generated at build time and not kept in git; the PKGBUILD does
-this itself. By hand (a license not accepted in `packaging/about.toml` makes
-it fail):
+`packaging/release.sh` builds the release archives into `dist/`: a static
+Linux binary (`x86_64-linux.tar.gz`) and a Windows one (`x86_64-windows.zip`),
+each holding a `kurodo/` directory, plus `SHA256SUMS`. It needs the rustup targets
+`x86_64-unknown-linux-musl` and `x86_64-pc-windows-gnu`, a MinGW-w64 cross compiler,
+`cargo-about` and `zip`.
+
+Every archive and package ships `THIRD-PARTY-LICENSES`.
+It is generated at build time and not kept in git; `release.sh` and the PKGBUILD
+do this themselves. By hand (a license not accepted in `packaging/about.toml`
+makes it fail):
 
 ```sh
 cargo about generate --fail -c packaging/about.toml -o packaging/THIRD-PARTY-LICENSES packaging/about.hbs
