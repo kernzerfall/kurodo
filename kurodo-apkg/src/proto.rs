@@ -3,7 +3,7 @@
 //! metadata and the media index. Only varints and length-delimited fields
 //! are written; reading skips the other wire types.
 
-use super::ApkgError;
+use crate::Error;
 
 /// One field of a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,13 +13,13 @@ pub enum Value<'a> {
 }
 
 /// The fields of a message, in order (repeated fields appear repeatedly).
-pub fn fields(mut buf: &[u8]) -> Result<Vec<(u32, Value<'_>)>, ApkgError> {
-    let bad = || ApkgError::Malformed("invalid protobuf data".into());
+pub fn fields(mut buf: &[u8]) -> Result<Vec<(u32, Value<'_>)>, Error> {
+    let bad = || Error::Malformed("invalid protobuf data".into());
     let mut out = Vec::new();
     while !buf.is_empty() {
         let key = read_varint(&mut buf).ok_or_else(bad)?;
         let number = u32::try_from(key >> 3).map_err(|_| bad())?;
-        let skip = |buf: &mut &[u8], n: usize| -> Result<(), ApkgError> {
+        let skip = |buf: &mut &[u8], n: usize| -> Result<(), Error> {
             *buf = buf.get(n..).ok_or_else(bad)?;
             Ok(())
         };
@@ -64,9 +64,9 @@ pub fn bytes<'a>(fields: &[(u32, Value<'a>)], number: u32) -> &'a [u8] {
 }
 
 /// A string field, or empty.
-pub fn string<'a>(fields: &[(u32, Value<'a>)], number: u32) -> Result<&'a str, ApkgError> {
+pub fn string<'a>(fields: &[(u32, Value<'a>)], number: u32) -> Result<&'a str, Error> {
     std::str::from_utf8(bytes(fields, number))
-        .map_err(|_| ApkgError::Malformed("invalid UTF-8 in protobuf".into()))
+        .map_err(|_| Error::Malformed("invalid UTF-8 in protobuf".into()))
 }
 
 fn read_varint(buf: &mut &[u8]) -> Option<u64> {

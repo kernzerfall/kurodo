@@ -1,9 +1,12 @@
-//! Anki packages (`.apkg`): the kura, or part of it, as a file people import
-//! into Anki without kurodo. Meant for kura repositories that publish their
-//! decks; people who keep a kura themselves use [`crate::sync`].
+//! kurodo-apkg: Anki packages (`.apkg`) for a kura, on top of
+//! [`kurodo_core`]. Kept apart from the `kurodo` CLI on purpose: a package is
+//! for starting a kura and, perhaps, for publishing one from CI. Keeping
+//! your own Anki up to date is `kurodo sync`'s job.
 //!
-//! The one way back is [`bootstrap`]: a package as the files of a *new*
-//! kura, to start from an existing deck. It never touches an existing kura.
+//! - [`build`]: the kura, or part of it, as a package people import into
+//!   Anki without kurodo;
+//! - [`bootstrap`]: a package as the files of a *new* kura, to start from an
+//!   existing deck. It never touches an existing kura.
 //!
 //! [`build`] makes a [`Package`] in memory; [`Package::write`] streams it as a
 //! zip into any writer the caller provides. Nothing touches the file system
@@ -57,9 +60,11 @@ use regex::Regex;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, System, ZipWriter};
 
-use crate::error::{Error, IoAction, Result};
-use crate::kura::{Kura, Note, NoteType};
-use crate::sync::{Rendered, render};
+use kurodo_core::error::IoAction;
+use kurodo_core::kura::{Kura, Note, NoteType};
+use kurodo_core::sync::{Rendered, render};
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// What only the caller can decide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,10 +85,15 @@ pub enum Format {
     Latest,
 }
 
-/// Building or writing a package failed.
+/// Building, writing or reading a package failed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
-pub enum ApkgError {
+pub enum Error {
+    /// The kura (rendering notes, reading media files, …).
+    #[error(transparent)]
+    Core(#[from] kurodo_core::Error),
+    #[error(transparent)]
+    Io(#[from] io::Error),
     #[error("building the Anki collection")]
     Sqlite(#[from] rusqlite::Error),
     #[error("writing the package")]
@@ -188,8 +198,8 @@ impl Package {
                 false => CompressionMethod::Deflated,
             };
             zip.start_file(i.to_string(), options.compression_method(method)).map_err(zip_err)?;
-            let file = std::fs::File::open(path).map_err(Error::io(IoAction::Reading, path))?;
-            io::copy(&mut io::BufReader::new(file), zip).map_err(Error::io(IoAction::Reading, path))?;
+            let file = std::fs::File::open(path).map_err(io_err(IoAction::Reading, path))?;
+            io::copy(&mut io::BufReader::new(file), zip).map_err(io_err(IoAction::Reading, path))?;
         }
         Ok(())
     }
@@ -213,7 +223,7 @@ impl Package {
 
         let mut entries = proto::Writer::new();
         for (i, (name, path)) in self.media.iter().enumerate() {
-            let data = std::fs::read(path).map_err(Error::io(IoAction::Reading, path))?;
+            let data = std::fs::read(path).map_err(io_err(IoAction::Reading, path))?;
             put(zip, &i.to_string(), stored, &zstd(&data)?)?;
             // MediaEntry { name, size, sha1 }
             let entry = proto::Writer::new()
@@ -232,7 +242,13 @@ impl Package {
 }
 
 fn zip_err(err: zip::result::ZipError) -> Error {
-    Error::Apkg(err.into())
+    Error::Zip(err)
+}
+
+/// A file error, worded as `kurodo_core` words them.
+fn io_err(action: IoAction, path: &std::path::Path) -> impl FnOnce(io::Error) -> Error {
+    let path = path.to_owned();
+    move |source| Error::Core(kurodo_core::Error::Io { action, path, source })
 }
 
 /// zstd at its default level, as Anki writes packages. Single-threaded,
@@ -344,11 +360,11 @@ impl Ids {
         Self { what, seen: BTreeMap::new() }
     }
 
-    pub fn get(&mut self, key: &str) -> Result<i64, ApkgError> {
+    pub fn get(&mut self, key: &str) -> Result<i64, Error> {
         let id = stable_id(key);
         match self.seen.get(&id) {
             Some(other) if other != key => {
-                Err(ApkgError::IdCollision { what: self.what, a: other.clone(), b: key.to_owned() })
+                Err(Error::IdCollision { what: self.what, a: other.clone(), b: key.to_owned() })
             }
             _ => {
                 self.seen.insert(id, key.to_owned());
@@ -368,10 +384,16 @@ pub(crate) fn decks_with_parents<'a>(decks: impl Iterator<Item = &'a str>) -> BT
         .collect()
 }
 
+/// The test kura in `kurodo-core`'s fixtures.
+#[cfg(test)]
+fn fixture_root() -> PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kurodo-core/tests/fixtures/kura")
+}
+
 #[cfg(test)]
 mod tests {
+    use super::fixture_root;
     use super::*;
-    use crate::kura::fixture_root;
 
     fn package(kura: &Kura, timestamp: i64) -> Package {
         build(kura, &kura.notes(), &Options { timestamp, format: Format::Legacy }).unwrap()
@@ -412,7 +434,7 @@ mod tests {
         let mut notes = kura.notes();
         notes[0].id = None;
         let err = build(&kura, &notes, &Options { timestamp: 0, format: Format::Legacy }).unwrap_err();
-        assert!(matches!(err, Error::NoteWithoutId { .. }), "{err:?}");
+        assert!(matches!(err, Error::Core(kurodo_core::Error::NoteWithoutId { .. })), "{err:?}");
     }
 
     #[test]

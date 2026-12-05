@@ -1,5 +1,5 @@
-//! `kurodo export-apkg`: the library builds the package; this picks the
-//! notes and the timestamp, and writes the file.
+//! `kurodo-apkg export`: the library builds the package; this finds the
+//! kura, picks the notes and the timestamp, and writes the file.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -7,12 +7,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
+use kurodo_apkg as apkg;
 use kurodo_core::query::Query;
-use kurodo_core::{Error, Kura, Note, apkg, sync};
+use kurodo_core::{Error, Kura, Note, sync};
 
-use crate::cli::{ExportApkgArgs, PackageFormat};
+use crate::cli::{ExportArgs, PackageFormat};
+use crate::locate;
 
-pub fn run(kura: &Kura, args: &ExportApkgArgs) -> Result<()> {
+pub fn run(args: &ExportArgs) -> Result<()> {
+    let kura = &Kura::open(&locate::kura_root(args.kura.as_deref())?)?;
     let warnings = match sync::preflight(kura) {
         Ok(warnings) => warnings,
         Err(Error::InvalidKura { errors }) => {

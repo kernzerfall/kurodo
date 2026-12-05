@@ -1,5 +1,5 @@
 [workspace]
-members = ["kurodo", "kurodo-core"]
+members = ["kurodo", "kurodo-apkg", "kurodo-core"]
 resolver = "3"
 
 # Shared by both crates. packaging/release.sh reads the version from here.

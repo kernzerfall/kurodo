@@ -873,11 +873,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "kurodo-core"
+name = "kurodo-apkg"
 version = "0.1.0"
 dependencies = [
- "getrandom 0.2.17",
- "kdl",
+ "anyhow",
+ "clap",
+ "kurodo-core",
  "log",
  "regex",
  "rusqlite",
@@ -886,9 +887,22 @@ dependencies = [
  "sha1_smol",
  "thiserror 2.0.21",
  "unicase",
- "ureq",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "kurodo-core"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "kdl",
+ "log",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
 ]
 
 [[package]]

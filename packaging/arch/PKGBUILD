@@ -38,7 +38,7 @@ check() {
 
 package() {
   cd "$pkgname"
-  install -Dm0755 -t "$pkgdir/usr/bin/" "target/release/$pkgname"
+  install -Dm0755 -t "$pkgdir/usr/bin/" target/release/kurodo target/release/kurodo-apkg
   install -Dm0644 -t "$pkgdir/usr/share/doc/$pkgname/" README.md ARCHITECTURE.md
   install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE packaging/THIRD-PARTY-LICENSES
 }

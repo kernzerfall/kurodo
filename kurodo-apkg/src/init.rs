@@ -1,4 +1,4 @@
-//! `kurodo init --from-apkg`: a one-time bootstrap of a **new** kura from an
+//! `kurodo-apkg init`: a one-time bootstrap of a **new** kura from an
 //! Anki package. It refuses any directory that has content or lies inside a
 //! kura, and creates every file new, so it can't write Anki's state over a
 //! kura: changes flow kura → Anki only.
@@ -8,22 +8,21 @@ use std::io::{BufReader, BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
-use kurodo_core::apkg::{self, ApkgError, BootstrapOptions, NewKura};
+use kurodo_apkg::{self as apkg, BootstrapOptions, NewKura};
+use kurodo_core::Kura;
 use kurodo_core::kura::{CONFIG_FILE, DECKS_DIR};
-use kurodo_core::{Error, Kura};
 
 use crate::cli::InitArgs;
 
 pub fn run(args: &InitArgs) -> Result<()> {
     let existed = check_target(&args.dir)?;
-    let package =
-        File::open(&args.from_apkg).with_context(|| format!("reading {}", args.from_apkg.display()))?;
+    let package = File::open(&args.from).with_context(|| format!("reading {}", args.from.display()))?;
     let options = BootstrapOptions {
         name: args.name.clone(),
-        source: args.from_apkg.file_name().map(|name| name.to_string_lossy().into_owned()),
+        source: args.from.file_name().map(|name| name.to_string_lossy().into_owned()),
     };
     let mut new = apkg::bootstrap(BufReader::new(package), &options).map_err(|err| match err {
-        Error::Apkg(err @ ApkgError::NoCommonDeck { .. }) => anyhow!("{err}; name the kura with --name"),
+        err @ apkg::Error::NoCommonDeck { .. } => anyhow!("{err}; name the kura with --name"),
         other => other.into(),
     })?;
 

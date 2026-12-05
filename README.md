@@ -54,7 +54,7 @@ Two properties are fixed and will not change:
 ## Setup
 
 1. Anki → Tools → Add-ons → Get Add-ons → `2055492159` (AnkiConnect); restart Anki.
-2. `cargo install --git https://github.com/kernzerfall/kurodo` (or grab a release)
+2. `cargo install --git https://github.com/kernzerfall/kurodo kurodo` (or grab a release)
 3. Inside a kura, with Anki running: `kurodo sync`
 
 Notes already in Anki without a kurodo id (e.g. from an `.apkg`) are
@@ -253,8 +253,6 @@ template shows one or the other:
 | `kurodo check` | validate offline; exit ≠ 0 on errors |
 | `kurodo sync` | push to Anki (`-n`, `--prune`, `--ankiweb`) |
 | `kurodo export` | all notes as JSON, fields rendered |
-| `kurodo export-apkg FILE [QUERY…]` | an Anki package for publishing ([feature `apkg`](#publishing-apkg)) |
-| `kurodo init DIR --from-apkg FILE` | a new kura from an Anki package, once ([feature `apkg`](#starting-from-an-anki-deck)) |
 
 IDs take any unique prefix (`kurodo edit 9c16`); deck files any unique name
 (`core`, `books/lotr`, `lotr`).
@@ -265,6 +263,10 @@ kurodo add -f lotr -t ch01            # blank note in the editor
 kurodo mv 9c16 0e88 --to lotr
 kurodo rm (kurodo ls --ids tag:old)  # $(…) in bash/zsh
 ```
+
+Anki packages (`.apkg`) have their own binary, `kurodo-apkg`: see
+[Starting from an Anki deck](#starting-from-an-anki-deck) and
+[Publishing](#publishing-apkg).
 
 ### Existing words
 
@@ -345,13 +347,13 @@ about media referenced in fields but missing from `media/`.
 ## Publishing (.apkg)
 
 A kura repository can publish its decks as Anki packages for people who
-don't use kurodo. Built with the `apkg` feature
-(`cargo install --git … --features apkg`):
+don't use kurodo, e.g. from CI. That is `kurodo-apkg`, a separate binary
+(in the release archives, or `cargo install --git … kurodo-apkg`):
 
 ```fish
-kurodo export-apkg my-kura.apkg              # every note
-kurodo export-apkg n5.apkg tag:n5            # a query, as for `ls`
-kurodo export-apkg my-kura.apkg --format latest
+kurodo-apkg export my-kura.apkg              # every note of the kura here
+kurodo-apkg export n5.apkg tag:n5            # a query, as for `kurodo ls`
+kurodo-apkg export my-kura.apkg --format latest
 ```
 
 `--format legacy` (the default) imports into every Anki since 2.1, like
@@ -373,12 +375,12 @@ notes. To keep your own Anki in step with a kura, use `sync`.
 
 ## Starting from an Anki deck
 
-With the `apkg` feature, `init` turns an Anki package into a **new** kura,
-once, to start from a deck you already have:
+`kurodo-apkg init` turns an Anki package into a **new** kura, once, to start
+from a deck you already have:
 
 ```fish
 # in Anki: Export → Anki Deck Package (either format), or a package from elsewhere
-kurodo init ~/my-kura --from-apkg Japanese.apkg   # --name NAME: the root deck
+kurodo-apkg init ~/my-kura --from Japanese.apkg   # --name NAME: the root deck
 cd ~/my-kura; git init; kurodo check
 kurodo sync -n    # adopts the notes already in Anki (same first field), keeping reviews
 ```
@@ -388,7 +390,7 @@ empty directory outside any kura, never overwrites a file, and never reads
 Anki into an existing kura. From then on the kura is the source of truth.
 
 The result is deterministic. Notes keep the kurodo ids of packages made by
-`export-apkg` and otherwise get ids derived from their Anki guid; there is one
+`kurodo-apkg export` and otherwise get ids derived from their Anki guid; there is one
 deck file per deck and note type, tags all of a file's notes share go on its
 `tags` line, and field HTML is kept as is (`<br>` becomes a line break, no
 markup). The kura's name is the top-level deck all notes share, or `--name`.
@@ -400,12 +402,11 @@ whose cards sat in several decks follows its first card's deck.
 `cargo test` runs offline against the fixture kura. Code layout, data flow
 and extension points: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-The `apkg` feature (`--features apkg`, or `--all-features`) adds
-`export-apkg` and `init --from-apkg`; it compiles SQLite and zstd from source, so it needs a C compiler.
+`kurodo-apkg` compiles SQLite and zstd from source, so it needs a C compiler.
 
 `packaging/release.sh` builds the release archives into `dist/`: a static
 Linux binary (`x86_64-linux.tar.gz`) and a Windows one (`x86_64-windows.zip`),
-each holding a `kurodo/` directory, plus `SHA256SUMS`. It builds with all features. It needs the rustup targets
+each holding a `kurodo/` directory with `kurodo` and `kurodo-apkg`, plus `SHA256SUMS`. It needs the rustup targets
 `x86_64-unknown-linux-musl` and `x86_64-pc-windows-gnu`, `musl-gcc` (for SQLite in
 the static binary), a MinGW-w64 cross compiler, `cargo-about` and `zip`.
 

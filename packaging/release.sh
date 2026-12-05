@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Build release archives: a static Linux binary (musl) as .tar.gz and a
-# Windows binary as .zip, each holding a kurodo/ directory, plus SHA256SUMS.
+# Build release archives: static Linux binaries (musl) as .tar.gz and
+# Windows binaries as .zip, each holding a kurodo/ directory with kurodo and
+# kurodo-apkg, plus SHA256SUMS.
 #
 #   packaging/release.sh            → dist/
 #   packaging/release.sh --sign     also SHA256SUMS.asc, clear-signed with
 #                                   the key in `git config user.signingkey`
 #
-# Builds with all features (export-apkg, init --from-apkg), which compiles
-# SQLite and zstd from source: for the static Linux binary with musl-gcc.
+# kurodo-apkg compiles SQLite and zstd from source: for the static Linux
+# binaries with musl-gcc.
 #
 # Needs: rustup targets x86_64-unknown-linux-musl and x86_64-pc-windows-gnu,
 # musl-gcc (Arch: musl), a MinGW-w64 cross compiler (Arch: mingw-w64-gcc),
@@ -67,24 +68,27 @@ dist=$root/dist
 rm -rf "$dist"
 mkdir -p "$dist"
 
-# stage TARGET EXE → $dist/stage-TARGET/kurodo/
+# stage TARGET EXE... → $dist/stage-TARGET/kurodo/
 stage() {
-    local dir=$dist/stage-$1/kurodo
+    local target=$1 dir=$dist/stage-$1/kurodo
+    shift
     mkdir -p "$dir"
-    install -m 0755 "target/$1/release/$2" "$dir/"
+    for exe in "$@"; do
+        install -m 0755 "target/$target/release/$exe" "$dir/"
+    done
     install -m 0644 README.md LICENSE packaging/THIRD-PARTY-LICENSES "$dir/"
     touch -h -d "@$SOURCE_DATE_EPOCH" "$dir" "$dir"/*
-    echo "$dist/stage-$1"
+    echo "$dist/stage-$target"
 }
 
 base=kurodo-$version
 
-src=$(stage "$linux" kurodo)
+src=$(stage "$linux" kurodo kurodo-apkg)
 tar -C "$src" --sort=name --owner=0 --group=0 --numeric-owner \
     --mtime="@$SOURCE_DATE_EPOCH" -cf - kurodo |
     gzip -9n >"$dist/$base-x86_64-linux.tar.gz"
 
-src=$(stage "$windows" kurodo.exe)
+src=$(stage "$windows" kurodo.exe kurodo-apkg.exe)
 (cd "$src" && find kurodo | LC_ALL=C sort | zip -X -9 -q "$dist/$base-x86_64-windows.zip" -@)
 
 rm -rf "$dist"/stage-*

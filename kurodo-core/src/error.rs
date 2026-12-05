@@ -105,9 +105,6 @@ pub enum Error {
     InvalidKura { errors: Vec<crate::Issue> },
     #[error(transparent)]
     Anki(#[from] crate::anki::AnkiError),
-    #[cfg(feature = "apkg")]
-    #[error(transparent)]
-    Apkg(#[from] crate::apkg::ApkgError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

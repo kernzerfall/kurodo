@@ -14,7 +14,7 @@ Most of kurodo is plain functions over plain data. Files, AnkiConnect and the
 terminal are touched only at the edges, so everything in between is testable
 without Anki.
 
-The repository is a Cargo workspace of two crates; the root `Cargo.toml`
+The repository is a Cargo workspace of three crates; the root `Cargo.toml`
 holds only what they share (version, license, release profile):
 
 - **`kurodo-core`** (library): the kura, rendering, search and sync. It is
@@ -27,6 +27,11 @@ holds only what they share (version, license, release profile):
   and prints. Hints that name kurodo's commands and flags (`see kurodo
   list`, `--file`, `sync --prune`) are added here, on top of the library's
   errors and warnings.
+- **`kurodo-apkg`** (library and binary, in `kurodo-apkg/`): Anki packages,
+  on top of `kurodo-core`: `init` bootstraps a new kura from a package,
+  `export` publishes a kura as one. Apart from `kurodo` on purpose, and the
+  only crate with SQLite, zip and zstd. Like the core, its library builds
+  everything in memory and writes no files.
 
 ## Layout
 
@@ -67,17 +72,22 @@ kurodo-core/src/       the library
 │   ├── plan.rs          Change, Plan; how they print
 │   ├── apply.rs         send a plan to Anki
 │   └── mod.rs           the steps (preflight → connect → assign ids → plan → apply), and run()
-├── apkg/              Anki packages (feature `apkg`): deterministic, built in memory
-│   ├── mod.rs           build() → Package; Package::write streams the zip (legacy or latest format) into any Write + Seek
-│   ├── collection.rs    the collection, schema 11 (legacy) or 18 (latest), in an in-memory SQLite database
-│   ├── bootstrap.rs     a package → the files of a new kura, in memory (for `init --from-apkg`)
-│   ├── proto.rs         just enough protobuf for the current format's settings and media index
-│   └── template.rs      which cards a note gets: Anki's "front shows a field" rule
 ├── anki/              AnkiConnect: transport (client.rs), typed actions (api.rs)
 ├── markup.rs          ruby [base|ruby] and highlight <<…>>, as a rule table
 ├── pitch.rs           pitch patterns: mora splitting, validation, SVG
 ├── query.rs           search language for `ls` and the TUI filter
 └── kdl_ext.rs         KDL helpers: located errors, strict accessors, literals
+
+kurodo-apkg/src/       Anki packages: library (lib.rs …) and binary (main.rs …)
+├── lib.rs             build() → Package; Package::write streams the zip (legacy or latest) into any Write + Seek
+├── collection.rs      the collection, schema 11 (legacy) or 18 (latest), in an in-memory SQLite database
+├── bootstrap.rs       a package (either format) → the files of a new kura, in memory
+├── proto.rs           just enough protobuf for the latest format's settings and media index
+├── template.rs        which cards a note gets: Anki's "front shows a field" rule
+├── main.rs, cli.rs    the `kurodo-apkg` binary
+├── init.rs            `init`: writes a NewKura into a new or empty directory, outside any kura
+├── export.rs          `export`: notes by query, timestamp from git, atomic write
+└── locate.rs          finding the kura, as `kurodo` does
 ```
 
 ## Data flow
@@ -168,9 +178,10 @@ count, and its note gets a move to its kura deck.
 
 ## Testing
 
-`cargo test` runs offline and covers both crates. Unit tests sit next to
+`cargo test` runs offline and covers all three crates. Unit tests sit next to
 their code: markup, query parsing, KDL literal round-trips, snippets, pitch,
 deck naming, sync planning (schema, notes, decks), kura discovery, and a TUI
-render through ratatui's `TestBackend`. The fixture kura in
+render through ratatui's `TestBackend`, and in `kurodo-apkg` package
+building (both formats, byte-for-byte determinism) and bootstrapping. The fixture kura in
 `kurodo-core/tests/fixtures/kura` mixes two note types that share a CSS
 file.

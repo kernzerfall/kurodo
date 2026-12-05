@@ -29,14 +29,12 @@
 //! - [`query`]: the search language for filtering notes
 //! - [`anki`]: a thin, typed AnkiConnect client
 //! - [`sync`]: compare the kura and Anki, plan the changes, apply them
-//! - `apkg` (feature `apkg`): Anki packages for publishing a kura
+//! - [`kdl_ext`]: reading and writing KDL the way kura files are formatted
 //! - [`error`]: the error types
 
 pub mod anki;
-#[cfg(feature = "apkg")]
-pub mod apkg;
 pub mod error;
-mod kdl_ext;
+pub mod kdl_ext;
 pub mod kura;
 pub mod markup;
 pub mod pitch;

@@ -10,10 +10,6 @@ mod check;
 mod decks;
 pub mod edit;
 mod export;
-#[cfg(feature = "apkg")]
-mod export_apkg;
-#[cfg(feature = "apkg")]
-mod init;
 mod list;
 mod move_notes;
 mod new_deck;
@@ -30,15 +26,9 @@ use crate::cli::{Cli, Command};
 use crate::{locate, tui};
 
 pub fn run(cli: Cli) -> Result<ExitCode> {
-    let command = cli.command.unwrap_or(Command::Tui);
-    let done = |result: Result<()>| result.map(|()| ExitCode::SUCCESS);
-    // `init` makes a new kura, so it must not find (let alone open) one.
-    #[cfg(feature = "apkg")]
-    if let Command::Init(args) = &command {
-        return done(init::run(args));
-    }
     let mut kura = Kura::open(&locate::kura_root(cli.kura.as_deref())?)?;
-    match command {
+    let done = |result: Result<()>| result.map(|()| ExitCode::SUCCESS);
+    match cli.command.unwrap_or(Command::Tui) {
         Command::Sync(args) => done(sync::run(&mut kura, args)),
         Command::Check => check::run(&kura),
         Command::List(args) => done(list::run(&kura, &args)),
@@ -51,11 +41,7 @@ pub fn run(cli: Cli) -> Result<ExitCode> {
         Command::Types => done(decks::run_types(&kura)),
         Command::NewDeck(args) => done(new_deck::run(&mut kura, &args)),
         Command::Export => done(export::run(&kura)),
-        #[cfg(feature = "apkg")]
-        Command::ExportApkg(args) => done(export_apkg::run(&kura, &args)),
         Command::Tui => done(tui::run(kura)),
-        #[cfg(feature = "apkg")]
-        Command::Init(_) => unreachable!("handled before opening a kura"),
     }
 }
 

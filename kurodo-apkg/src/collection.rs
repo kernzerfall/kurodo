@@ -10,9 +10,9 @@ use regex::Regex;
 use rusqlite::{Connection, Transaction, params};
 use serde_json::{Value, json};
 
-use super::proto::Writer;
-use super::{ApkgError, Ids, PackedNote, decks_with_parents, stable_id, template};
-use crate::kura::NoteType;
+use crate::proto::Writer;
+use crate::{Error, Ids, PackedNote, decks_with_parents, stable_id, template};
+use kurodo_core::kura::NoteType;
 
 /// Separates field values in `notes.flds`, and deck names' parts in schema 18.
 const SEPARATOR: &str = "\x1f";
@@ -32,7 +32,7 @@ type Models<'a> = BTreeMap<&'a str, (i64, &'a NoteType)>;
 type Decks = BTreeMap<String, (i64, String)>;
 
 /// The collection image, and how many cards it holds.
-pub fn build(notes: &[PackedNote], timestamp: i64, schema: Schema) -> Result<(Vec<u8>, usize), ApkgError> {
+pub fn build(notes: &[PackedNote], timestamp: i64, schema: Schema) -> Result<(Vec<u8>, usize), Error> {
     let mut db = Connection::open_in_memory()?;
     if schema == Schema::Latest18 {
         // Anki's case-insensitive collation for names, which schema 18 declares.
@@ -51,7 +51,7 @@ pub fn build(notes: &[PackedNote], timestamp: i64, schema: Schema) -> Result<(Ve
     let models: Models = by_name
         .into_iter()
         .map(|(name, nt)| Ok((name, (model_ids.get(&model_key(name))?, nt))))
-        .collect::<Result<_, ApkgError>>()?;
+        .collect::<Result<_, Error>>()?;
 
     // Anki ignores case in deck names: one deck per lower-cased name.
     let mut names: BTreeMap<String, String> = BTreeMap::new();
@@ -62,7 +62,7 @@ pub fn build(notes: &[PackedNote], timestamp: i64, schema: Schema) -> Result<(Ve
     let decks: Decks = names
         .into_iter()
         .map(|(key, name)| Ok((key.clone(), (deck_ids.get(&format!("kurodo:deck:{key}"))?, name))))
-        .collect::<Result<_, ApkgError>>()?;
+        .collect::<Result<_, Error>>()?;
 
     let tx = db.transaction()?;
     match schema {
@@ -77,24 +77,28 @@ pub fn build(notes: &[PackedNote], timestamp: i64, schema: Schema) -> Result<(Ve
 
 /// The stand-in `collection.anki2` of a newer-format package: older Anki
 /// versions import this one note, which asks to update Anki.
-pub fn update_notice(timestamp: i64) -> Result<Vec<u8>, ApkgError> {
+pub fn update_notice(timestamp: i64) -> Result<Vec<u8>, Error> {
     let message = "Please update to the latest Anki version, then import the .colpkg/.apkg file again.";
     let notetype = NoteType {
         slug: "basic".into(),
         name: "Basic".into(),
         fields: ["Front", "Back"]
-            .map(|name| crate::kura::notetype::FieldDef { name: name.into(), markup: false, pitch_of: None })
+            .map(|name| kurodo_core::kura::notetype::FieldDef {
+                name: name.into(),
+                markup: false,
+                pitch_of: None,
+            })
             .to_vec(),
         dupe_key: vec!["Front".into()],
         summary: vec!["Front".into()],
         css: String::new(),
-        templates: vec![crate::kura::Template {
+        templates: vec![kurodo_core::kura::Template {
             name: "Card 1".into(),
             front: "{{Front}}".into(),
             back: "{{FrontSide}}<hr id=answer>{{Back}}".into(),
         }],
     };
-    let rendered = crate::sync::Rendered {
+    let rendered = kurodo_core::sync::Rendered {
         id: "update-anki".into(),
         model: notetype.name.clone(),
         deck: "Default".into(),
@@ -117,7 +121,7 @@ fn write_notes(
     decks: &Decks,
     ts: i64,
     schema: Schema,
-) -> Result<usize, ApkgError> {
+) -> Result<usize, Error> {
     let card_data = match schema {
         Schema::Legacy11 => "",
         Schema::Latest18 => "{}",
@@ -171,7 +175,7 @@ fn write_notes(
 
 // ------------------------------------------------------------ schema 11
 
-fn write_col_11(tx: &Transaction, models: &Models, decks: &Decks, ts: i64) -> Result<(), ApkgError> {
+fn write_col_11(tx: &Transaction, models: &Models, decks: &Decks, ts: i64) -> Result<(), Error> {
     tx.execute(
         "INSERT INTO col VALUES (1, ?1, ?2, ?2, 11, 0, 0, 0, ?3, ?4, ?5, ?6, '{}')",
         params![
@@ -194,7 +198,7 @@ fn write_col_11(tx: &Transaction, models: &Models, decks: &Decks, ts: i64) -> Re
 /// Anki's default options group (`DeckConfig.Config`), as Anki 26.09 writes it.
 const DEFAULT_DECK_CONFIG: &str = "0A080000803F00002041120400002041221C0000803F0000803F0000803F0000803F0000803F0000803F0000803F481450C8015D00002040656666A63F6D9A99993F7D0000803F8001949D02880101900101980104A80101B00108C0013CAD026666663FC5026666663FE00201";
 
-fn write_col_18(tx: &Transaction, models: &Models, decks: &Decks, ts: i64) -> Result<(), ApkgError> {
+fn write_col_18(tx: &Transaction, models: &Models, decks: &Decks, ts: i64) -> Result<(), Error> {
     tx.execute(
         "INSERT INTO col VALUES (1, ?1, ?2, ?2, 18, 0, 0, 0, '', '', '', '', '')",
         params![ts, ts * 1000],
@@ -512,16 +516,16 @@ CREATE INDEX ix_revlog_usn ON revlog (usn);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Kura;
-    use crate::kura::fixture_root;
+    use crate::fixture_root;
+    use kurodo_core::Kura;
 
     #[test]
     fn collection_has_what_anki_reads() {
         let kura = Kura::open(&fixture_root()).unwrap();
-        let package = super::super::build(
+        let package = crate::build(
             &kura,
             &kura.notes(),
-            &super::super::Options { timestamp: 1_700_000_000, format: super::super::Format::Legacy },
+            &crate::Options { timestamp: 1_700_000_000, format: crate::Format::Legacy },
         )
         .unwrap();
         let mut db = Connection::open_in_memory().unwrap();
@@ -565,7 +569,7 @@ mod tests {
             .notes()
             .iter()
             .map(|n| PackedNote {
-                rendered: crate::sync::render(kura.notetype(n), n).unwrap(),
+                rendered: kurodo_core::sync::render(kura.notetype(n), n).unwrap(),
                 notetype: kura.notetype(n),
             })
             .collect();
@@ -597,8 +601,8 @@ mod tests {
         let config: Vec<u8> = db
             .query_row("SELECT config FROM templates WHERE name = 'Recognition'", [], |r| r.get(0))
             .unwrap();
-        let config = super::super::proto::fields(&config).unwrap();
-        assert!(super::super::proto::string(&config, 1).unwrap().contains("{{Word}}"));
+        let config = crate::proto::fields(&config).unwrap();
+        assert!(crate::proto::string(&config, 1).unwrap().contains("{{Word}}"));
     }
 
     #[test]
