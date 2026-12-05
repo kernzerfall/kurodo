@@ -49,7 +49,7 @@ kurodo finds its kura by walking up from the current directory to the first
 ## Setup
 
 1. Anki → Tools → Add-ons → Get Add-ons → `2055492159` (AnkiConnect); restart Anki.
-2. `cargo install --git https://github.com/kernzerfall/kurodo` (or `cargo install --path .`)
+2. `cargo install --git https://github.com/kernzerfall/kurodo` (or grab a release)
 3. Inside a kura, with Anki running: `kurodo sync`
 
 Notes already in Anki without a kurodo id (e.g. from an `.apkg`) are
