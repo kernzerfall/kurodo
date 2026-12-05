@@ -28,3 +28,19 @@ ignore-build-dependencies = false
 ignore-dev-dependencies = true
 # kurodo itself (publish = false) is covered by LICENSE.
 private = { ignore = true }
+
+# zstd is BSD-3-Clause OR GPL-2.0-only; zstd-sys takes the BSD side (plus
+# BSD-2-Clause for its legacy decoders). Name its license files, so cargo-about
+# doesn't scan the bundled sources and trip over zstd's GPL COPYING.
+[zstd-sys.clarify]
+license = "BSD-3-Clause AND BSD-2-Clause"
+
+[[zstd-sys.clarify.files]]
+path = "LICENSE.BSD-3-Clause"
+license = "BSD-3-Clause"
+checksum = "bf7017a73a95ea63bf3716b13ec2bcd79c92942356e3408c6fb66332bad6d977"
+
+[[zstd-sys.clarify.files]]
+path = "LICENSE.BSD-2-Clause"
+license = "BSD-2-Clause"
+checksum = "982cd76c8a6b5c597aa999be672c4f16b953eb6d074fe29c0a931d7aae2c8fc2"
