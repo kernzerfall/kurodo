@@ -7,7 +7,7 @@
 #                                   the key in `git config user.signingkey`
 #
 # Builds with all features (export-apkg, init --from-apkg), which compiles
-# SQLite from source: for the static Linux binary with musl-gcc.
+# SQLite and zstd from source: for the static Linux binary with musl-gcc.
 #
 # Needs: rustup targets x86_64-unknown-linux-musl and x86_64-pc-windows-gnu,
 # musl-gcc (Arch: musl), a MinGW-w64 cross compiler (Arch: mingw-w64-gcc),
@@ -52,7 +52,7 @@ version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
 
 # ---------------------------------------------------------------- build
-# C code (SQLite) for the musl target must see musl's headers, not glibc's.
+# C code (SQLite, zstd) for the musl target must see musl's headers, not glibc's.
 export CC_x86_64_unknown_linux_musl=${CC_x86_64_unknown_linux_musl:-musl-gcc}
 
 cargo about generate --locked --all-features --fail -c packaging/about.toml \

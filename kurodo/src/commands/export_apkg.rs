@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use kurodo_core::query::Query;
 use kurodo_core::{Error, Kura, Note, apkg, sync};
 
-use crate::cli::ExportApkgArgs;
+use crate::cli::{ExportApkgArgs, PackageFormat};
 
 pub fn run(kura: &Kura, args: &ExportApkgArgs) -> Result<()> {
     let warnings = match sync::preflight(kura) {
@@ -40,7 +40,11 @@ pub fn run(kura: &Kura, args: &ExportApkgArgs) -> Result<()> {
         Some(timestamp) => timestamp,
         None => last_commit_time(&kura.root)?,
     };
-    let package = apkg::build(kura, &notes, &apkg::Options { timestamp })?;
+    let format = match args.format {
+        PackageFormat::Legacy => apkg::Format::Legacy,
+        PackageFormat::Latest => apkg::Format::Latest,
+    };
+    let package = apkg::build(kura, &notes, &apkg::Options { timestamp, format })?;
     write_atomically(&args.output, |out| Ok(package.write(out)?))?;
 
     let media = package.media_names().count();

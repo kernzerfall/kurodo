@@ -68,9 +68,10 @@ kurodo-core/src/       the library
 │   ├── apply.rs         send a plan to Anki
 │   └── mod.rs           the steps (preflight → connect → assign ids → plan → apply), and run()
 ├── apkg/              Anki packages (feature `apkg`): deterministic, built in memory
-│   ├── mod.rs           build() → Package; Package::write streams the zip into any Write + Seek
-│   ├── collection.rs    collection.anki2 (schema 11) in an in-memory SQLite database
+│   ├── mod.rs           build() → Package; Package::write streams the zip (legacy or latest format) into any Write + Seek
+│   ├── collection.rs    the collection, schema 11 (legacy) or 18 (latest), in an in-memory SQLite database
 │   ├── bootstrap.rs     a package → the files of a new kura, in memory (for `init --from-apkg`)
+│   ├── proto.rs         just enough protobuf for the current format's settings and media index
 │   └── template.rs      which cards a note gets: Anki's "front shows a field" rule
 ├── anki/              AnkiConnect: transport (client.rs), typed actions (api.rs)
 ├── markup.rs          ruby [base|ruby] and highlight <<…>>, as a rule table

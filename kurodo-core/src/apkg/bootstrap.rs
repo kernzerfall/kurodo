@@ -15,10 +15,10 @@
 //! - field HTML is kept, with `<br>` written as a line break (sync turns it
 //!   back into `<br>`) and no field uses kurodo's markup.
 //!
-//! Only Anki's legacy collection format is read (`collection.anki2` or
-//! `collection.anki21`). Newer Anki exports `collection.anki21b` unless
-//! "Support older Anki versions" is checked; such a package fails with
-//! [`ApkgError::NewFormat`].
+//! Both package formats are read: legacy (`collection.anki2` or
+//! `collection.anki21`, schema 11, JSON media index) and Anki's current one
+//! (`collection.anki21b`, zstd-compressed schema 18, protobuf media index,
+//! zstd-compressed media).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
@@ -31,7 +31,7 @@ use rusqlite::Connection;
 use serde::Deserialize;
 use zip::ZipArchive;
 
-use super::ApkgError;
+use super::{ApkgError, proto};
 use crate::error::Result;
 use crate::kdl_ext::{self, INDENT};
 use crate::kura::{CONFIG_FILE, DECK_EXT, DECKS_DIR, ID_FIELD, MEDIA_DIR, NOTETYPES_DIR, depot};
@@ -94,6 +94,8 @@ pub struct NewKura<R> {
     pub warnings: Vec<BootstrapWarning>,
     /// Media file name → zip entry.
     media: BTreeMap<String, String>,
+    /// Whether media entries are zstd-compressed (the current format).
+    media_compressed: bool,
     archive: ZipArchive<R>,
 }
 
@@ -113,7 +115,32 @@ impl<R: Read + Seek> NewKura<R> {
         let entry =
             self.media.get(name).ok_or_else(|| ApkgError::Malformed(format!("no media file {name:?}")))?;
         let mut file = self.archive.by_name(entry).map_err(ApkgError::from)?;
-        Ok(std::io::copy(&mut file, out)?)
+        match self.media_compressed {
+            false => Ok(std::io::copy(&mut file, out)?),
+            true => {
+                let mut counted = CountingWriter { inner: out, count: 0 };
+                zstd::stream::copy_decode(&mut file, &mut counted)
+                    .map_err(|err| ApkgError::Malformed(format!("media file {name:?}: {err}")))?;
+                Ok(counted.count)
+            }
+        }
+    }
+}
+
+struct CountingWriter<'a, W> {
+    inner: &'a mut W,
+    count: u64,
+}
+
+impl<W: Write> Write for CountingWriter<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.count += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
     }
 }
 
@@ -160,26 +187,50 @@ pub fn bootstrap<R: Read + Seek>(package: R, options: &BootstrapOptions) -> Resu
     let mut archive = ZipArchive::new(package).map_err(ApkgError::from)?;
     let names: HashSet<String> =
         archive.file_names().filter_map(|name| Some(name.ok()?.into_owned())).collect();
-    if names.contains("collection.anki21b") {
-        return Err(ApkgError::NewFormat.into());
-    }
-    let entry = ["collection.anki21", "collection.anki2"]
+    // The current format; its collection.anki2 is only a stand-in for old Anki.
+    let latest = names.contains("collection.anki21b");
+    let entry = ["collection.anki21b", "collection.anki21", "collection.anki2"]
         .into_iter()
         .find(|name| names.contains(*name))
         .ok_or(ApkgError::NoCollection)?;
     let mut image = Vec::new();
-    archive.by_name(entry).map_err(ApkgError::from)?.read_to_end(&mut image)?;
+    {
+        let mut file = archive.by_name(entry).map_err(ApkgError::from)?;
+        match latest {
+            false => file.read_to_end(&mut image).map(drop)?,
+            true => zstd::stream::copy_decode(&mut file, &mut image)
+                .map_err(|err| ApkgError::Malformed(format!("{entry}: {err}")))?,
+        }
+    }
 
     let mut db = Connection::open_in_memory().map_err(ApkgError::from)?;
+    // Schema 18 declares Anki's case-insensitive collation on names.
+    db.create_collation("unicase", |a, b| unicase::UniCase::new(a).cmp(&unicase::UniCase::new(b)))
+        .map_err(ApkgError::from)?;
+    // Anki saves collections in WAL mode, which a database in memory can't
+    // use: mark the image as rollback-journal (header bytes 18 and 19).
+    if image.len() > 19 && image.starts_with(b"SQLite format 3\0") {
+        image[18] = 1;
+        image[19] = 1;
+    }
     let size = image.len();
     db.deserialize_read_exact(rusqlite::MAIN_DB, &image[..], size, true).map_err(ApkgError::from)?;
-    let (models, decks) = read_col(&db)?;
+    let schema_18: bool = db
+        .query_row("SELECT count(*) > 0 FROM sqlite_master WHERE name = 'notetypes'", [], |r| r.get(0))
+        .map_err(ApkgError::from)?;
+    let (models, decks) = match schema_18 {
+        false => read_col(&db)?,
+        true => read_tables(&db)?,
+    };
     let notes = read_notes(&db, &decks)?;
     if notes.is_empty() {
         return Err(ApkgError::Malformed("the package has no notes".into()).into());
     }
 
-    let media_index = read_media_index(&mut archive)?;
+    let media_index = match latest {
+        false => read_media_index(&mut archive)?,
+        true => read_media_entries(&mut archive)?,
+    };
     let mut warnings = Vec::new();
     let mut media = BTreeMap::new();
     for (entry, name) in media_index {
@@ -200,6 +251,7 @@ pub fn bootstrap<R: Read + Seek>(package: R, options: &BootstrapOptions) -> Resu
         files: layout.files(options),
         warnings,
         media,
+        media_compressed: latest,
         archive,
     })
 }
@@ -217,6 +269,57 @@ fn read_col(db: &Connection) -> Result<(BTreeMap<i64, Model>, BTreeMap<i64, Stri
     let key = |id: &str| id.parse::<i64>().map_err(|_| ApkgError::Malformed(format!("id {id:?}")));
     let models = models.into_iter().map(|(id, m)| Ok((key(&id)?, m))).collect::<Result<_, ApkgError>>()?;
     let decks = decks.into_iter().map(|(id, d)| Ok((key(&id)?, d.name))).collect::<Result<_, ApkgError>>()?;
+    Ok((models, decks))
+}
+
+/// Schema 18: note types, fields and templates in their own tables with
+/// protobuf settings; deck names with `\x1f` between their parts.
+fn read_tables(db: &Connection) -> Result<(BTreeMap<i64, Model>, BTreeMap<i64, String>)> {
+    let sql = ApkgError::from;
+    let mut models = BTreeMap::new();
+    let mut stmt = db.prepare("SELECT id, name, config FROM notetypes").map_err(sql)?;
+    let rows =
+        stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?)));
+    for row in rows.map_err(sql)? {
+        let (id, name, config) = row.map_err(sql)?;
+        // Notetype.Config { kind = 1, css = 3 }
+        let config = proto::fields(&config)?;
+        let css = proto::string(&config, 3)?.to_owned();
+        let kind = proto::varint(&config, 1) as i64;
+        models.insert(id, Model { name, kind, flds: Vec::new(), tmpls: Vec::new(), css });
+    }
+
+    let mut stmt = db.prepare("SELECT ntid, ord, name FROM fields ORDER BY ntid, ord").map_err(sql)?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)));
+    for row in rows.map_err(sql)? {
+        let (ntid, ord, name) = row.map_err(sql)?;
+        if let Some(model) = models.get_mut(&ntid) {
+            model.flds.push(Named { name, ord });
+        }
+    }
+
+    let mut stmt =
+        db.prepare("SELECT ntid, ord, name, config FROM templates ORDER BY ntid, ord").map_err(sql)?;
+    let rows = stmt.query_map([], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get::<_, Vec<u8>>(3)?))
+    });
+    for row in rows.map_err(sql)? {
+        let (ntid, ord, name, config) = row.map_err(sql)?;
+        // Template.Config { q_format = 1, a_format = 2 }
+        let config = proto::fields(&config)?;
+        if let Some(model) = models.get_mut(&ntid) {
+            let (qfmt, afmt) = (proto::string(&config, 1)?.to_owned(), proto::string(&config, 2)?.to_owned());
+            model.tmpls.push(TemplateJson { name, ord, qfmt, afmt });
+        }
+    }
+
+    let mut decks = BTreeMap::new();
+    let mut stmt = db.prepare("SELECT id, name FROM decks").map_err(sql)?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)));
+    for row in rows.map_err(sql)? {
+        let (id, name) = row.map_err(sql)?;
+        decks.insert(id, name.replace('\x1f', "::"));
+    }
     Ok((models, decks))
 }
 
@@ -268,6 +371,34 @@ fn read_media_index<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<Vec<(
     };
     let index: BTreeMap<String, String> = serde_json::from_str(&text).map_err(malformed("media index"))?;
     Ok(index.into_iter().collect())
+}
+
+/// `media` in the current format: zstd-compressed `MediaEntries`, whose
+/// n-th entry is zip entry `n` (or its `legacy_zip_filename`, field 255).
+fn read_media_entries<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<Vec<(String, String)>> {
+    let mut packed = Vec::new();
+    match archive.by_name("media") {
+        Ok(mut file) => file.read_to_end(&mut packed)?,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(Vec::new()),
+        Err(err) => return Err(ApkgError::from(err).into()),
+    };
+    let mut index = Vec::new();
+    zstd::stream::copy_decode(&packed[..], &mut index)
+        .map_err(|err| ApkgError::Malformed(format!("media index: {err}")))?;
+    let entries = proto::fields(&index)?.into_iter().filter_map(|(number, value)| match (number, value) {
+        (1, proto::Value::Bytes(entry)) => Some(entry),
+        _ => None,
+    });
+    let mut found = Vec::new();
+    for (n, entry) in entries.enumerate() {
+        let entry = proto::fields(entry)?;
+        let zip_name = match entry.iter().any(|(number, _)| *number == 255) {
+            true => proto::varint(&entry, 255).to_string(),
+            false => n.to_string(),
+        };
+        found.push((zip_name, proto::string(&entry, 1)?.to_owned()));
+    }
+    Ok(found)
 }
 
 fn is_plain_file_name(name: &str) -> bool {
@@ -607,12 +738,10 @@ mod tests {
     use crate::Kura;
     use crate::kura::fixture_root;
 
-    fn exported() -> Vec<u8> {
+    fn exported(format: super::super::Format) -> Vec<u8> {
         let kura = Kura::open(&fixture_root()).unwrap();
-        super::super::build(&kura, &kura.notes(), &super::super::Options { timestamp: 1_700_000_000 })
-            .unwrap()
-            .to_vec()
-            .unwrap()
+        let options = super::super::Options { timestamp: 1_700_000_000, format };
+        super::super::build(&kura, &kura.notes(), &options).unwrap().to_vec().unwrap()
     }
 
     fn write(new: &mut NewKura<Cursor<Vec<u8>>>, dir: &Path) {
@@ -624,38 +753,69 @@ mod tests {
 
     #[test]
     fn a_kurodo_package_bootstraps_an_equivalent_kura() {
-        let bytes = exported();
-        let mut new = bootstrap(Cursor::new(bytes.clone()), &BootstrapOptions::default()).unwrap();
-        assert_eq!((new.name.as_str(), new.notes, new.notetypes), ("kurodo-test", 6, 2));
-        assert!(new.warnings.is_empty(), "{:?}", new.warnings);
+        let mut files = Vec::new();
+        for format in [super::super::Format::Legacy, super::super::Format::Latest] {
+            let bytes = exported(format);
+            let mut new = bootstrap(Cursor::new(bytes.clone()), &BootstrapOptions::default()).unwrap();
+            assert_eq!((new.name.as_str(), new.notes, new.notetypes), ("kurodo-test", 6, 2), "{format:?}");
+            assert!(new.warnings.is_empty(), "{:?}", new.warnings);
 
-        let dir = std::env::temp_dir().join(format!("kurodo-bootstrap-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        write(&mut new, &dir);
-        let kura = Kura::open(&dir).unwrap();
-        let original = Kura::open(&fixture_root()).unwrap();
-        assert!(kura.issues().is_empty(), "{:?}", kura.issues());
+            let dir =
+                std::env::temp_dir().join(format!("kurodo-bootstrap-{}-{format:?}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            write(&mut new, &dir);
+            let kura = Kura::open(&dir).unwrap();
+            let original = Kura::open(&fixture_root()).unwrap();
+            assert!(kura.issues().is_empty(), "{:?}", kura.issues());
 
-        // Same notes, same ids, same decks and tags, and the same rendering.
-        for note in original.notes() {
-            let copy = kura.find(note.id.as_deref().unwrap()).unwrap();
-            assert_eq!((&copy.anki_deck, &copy.tags), (&note.anki_deck, &note.tags), "{}", note.location());
-            let render = |k: &Kura, n: &crate::Note| crate::sync::render(k.notetype(n), n).unwrap();
-            let (a, b) = (render(&original, &note), render(&kura, &copy));
-            assert_eq!(a.fields, b.fields, "{}", note.location());
-            assert_eq!(a.model, b.model);
+            // Same notes, same ids, same decks and tags, and the same rendering.
+            for note in original.notes() {
+                let copy = kura.find(note.id.as_deref().unwrap()).unwrap();
+                assert_eq!(
+                    (&copy.anki_deck, &copy.tags),
+                    (&note.anki_deck, &note.tags),
+                    "{}",
+                    note.location()
+                );
+                let render = |k: &Kura, n: &crate::Note| crate::sync::render(k.notetype(n), n).unwrap();
+                let (a, b) = (render(&original, &note), render(&kura, &copy));
+                assert_eq!(a.fields, b.fields, "{}", note.location());
+                assert_eq!(a.model, b.model);
+            }
+            std::fs::remove_dir_all(&dir).unwrap();
+
+            // Deterministic.
+            let again = bootstrap(Cursor::new(bytes), &BootstrapOptions::default()).unwrap();
+            assert_eq!(again.files, new.files);
+            files.push(new.files);
         }
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(files[0], files[1], "both formats give the same kura");
+    }
 
-        // Deterministic.
-        let again = bootstrap(Cursor::new(bytes), &BootstrapOptions::default()).unwrap();
-        assert_eq!(again.files, new.files);
+    #[test]
+    fn reads_collections_saved_in_wal_mode() {
+        // Anki's own packages carry WAL collections; ours don't, so mark one.
+        let mut original = ZipArchive::new(Cursor::new(exported(super::super::Format::Legacy))).unwrap();
+        let mut repacked = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for i in 0..original.len() {
+            let mut entry = original.by_index(i).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            if name == "collection.anki2" {
+                (bytes[18], bytes[19]) = (2, 2);
+            }
+            repacked.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            repacked.write_all(&bytes).unwrap();
+        }
+        let bytes = repacked.finish().unwrap().into_inner();
+        assert_eq!(bootstrap(Cursor::new(bytes), &BootstrapOptions::default()).unwrap().notes, 6);
     }
 
     #[test]
     fn another_name_nests_the_decks() {
         let options = BootstrapOptions { name: Some("Mine".into()), source: Some("x.apkg".into()) };
-        let new = bootstrap(Cursor::new(exported()), &options).unwrap();
+        let new = bootstrap(Cursor::new(exported(super::super::Format::Latest)), &options).unwrap();
         let more = &new.files[Path::new("decks/kurodo-test/vocab/more.kdl")];
         assert!(more.contains("deck \"kurodo-test::Vocab::More\""), "{more}");
         assert!(new.files[Path::new(CONFIG_FILE)].contains("from x.apkg"));

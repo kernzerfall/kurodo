@@ -189,6 +189,18 @@ pub struct ExportApkgArgs {
     /// Default: the time of the last git commit that touched the kura.
     #[arg(long, value_name = "SECONDS", env = "SOURCE_DATE_EPOCH")]
     pub timestamp: Option<i64>,
+    /// Package format: `legacy` imports into every Anki since 2.1 (what Anki's
+    /// "Support older Anki versions" writes); `latest` is Anki's current
+    /// format (zstd-compressed), for Anki 2.1.50 and later.
+    #[arg(long, value_enum, default_value_t = PackageFormat::Legacy)]
+    pub format: PackageFormat,
+}
+
+#[cfg(feature = "apkg")]
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum PackageFormat {
+    Legacy,
+    Latest,
 }
 
 #[cfg(feature = "apkg")]
@@ -196,8 +208,8 @@ pub struct ExportApkgArgs {
 pub struct InitArgs {
     /// Directory for the new kura; must not exist yet, or be empty.
     pub dir: PathBuf,
-    /// The Anki package to start from. In Anki: Export, "Anki Deck Package",
-    /// with "Support older Anki versions" checked.
+    /// The Anki package to start from, in either format
+    /// (in Anki: Export, "Anki Deck Package").
     #[arg(long, value_name = "FILE", required = true)]
     pub from_apkg: PathBuf,
     /// The kura's name: its root deck in Anki.

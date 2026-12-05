@@ -30,11 +30,20 @@
 //! touches the existing notes, so "if newer" no longer sees the package as
 //! newer). Checked against Anki 26.09.
 //!
-//! The package uses Anki's legacy collection format (`collection.anki2`,
-//! schema 11), which every Anki version since 2.1 imports.
+//! Two formats ([`Format`]), as Anki's own export offers them:
+//!
+//! - [`Format::Legacy`]: `collection.anki2` (schema 11) and a JSON media
+//!   index, deflated; every Anki version since 2.1 imports it ("Support older
+//!   Anki versions" in Anki's export);
+//! - [`Format::Latest`]: `collection.anki21b` (schema 18) and a protobuf media
+//!   index, zstd-compressed, plus a stand-in `collection.anki2` that tells
+//!   older Anki versions to update; Anki 2.1.50 and later import it.
+//!
+//! [`bootstrap`] reads both.
 
 mod bootstrap;
 mod collection;
+mod proto;
 mod template;
 
 pub use bootstrap::{BootstrapOptions, BootstrapWarning, NewKura, bootstrap};
@@ -58,6 +67,17 @@ pub struct Options {
     /// Modification time of everything in the package, in seconds since
     /// the Unix epoch. Should grow with every published version.
     pub timestamp: i64,
+    pub format: Format,
+}
+
+/// The package format; see the module documentation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Format {
+    /// Schema 11, for every Anki since 2.1.
+    #[default]
+    Legacy,
+    /// Schema 18 and zstd, for Anki 2.1.50 and later.
+    Latest,
 }
 
 /// Building or writing a package failed.
@@ -74,13 +94,6 @@ pub enum ApkgError {
     IdCollision { what: &'static str, a: String, b: String },
 
     // Reading packages (bootstrap).
-    /// Anki's newer package format, which only newer Anki reads.
-    #[error(
-        "this package uses Anki's newer format (collection.anki21b), which kurodo can't read; \
-         export it again with \"Support older Anki versions\" checked. If it isn't yours \
-         (e.g. a shared deck), import it into Anki first, ideally in a spare profile, then export it with that option checked"
-    )]
-    NewFormat,
     #[error("not an Anki package: it holds no collection")]
     NoCollection,
     #[error("malformed Anki package: {0}")]
@@ -98,8 +111,11 @@ pub enum ApkgError {
 /// An Anki package, ready to [`write`](Package::write).
 #[derive(Debug, Clone)]
 pub struct Package {
-    /// `collection.anki2`: a SQLite database image.
+    format: Format,
+    /// The collection: a SQLite database image (uncompressed).
     collection: Vec<u8>,
+    /// [`Format::Latest`]: the stand-in legacy collection for older Anki.
+    update_notice: Option<Vec<u8>>,
     /// Media files: name in Anki, path on disk. Sorted by name.
     media: Vec<(String, PathBuf)>,
     notes: usize,
@@ -120,17 +136,39 @@ impl Package {
         self.media.iter().map(|(name, _)| name.as_str())
     }
 
+    pub fn format(&self) -> Format {
+        self.format
+    }
+
     /// Writes the package as a zip archive into `out` and returns it. Media
-    /// files are streamed from disk; wrap files in a `BufWriter`.
+    /// files are read from disk one at a time; wrap files in a `BufWriter`.
     pub fn write<W: Write + Seek>(&self, out: W) -> Result<W> {
-        let zip_err = |err: zip::result::ZipError| Error::Apkg(err.into());
         // Fixed metadata (1980-01-01, Unix, 0644), so equal input gives equal bytes.
         let options = SimpleFileOptions::DEFAULT
             .compression_method(CompressionMethod::Deflated)
             .system(System::Unix)
             .unix_permissions(0o644);
         let mut zip = ZipWriter::new(out);
+        match self.format {
+            Format::Legacy => self.write_legacy(&mut zip, options)?,
+            Format::Latest => self.write_latest(&mut zip, options)?,
+        }
+        let out = zip.finish().map_err(zip_err)?;
+        log::debug!(
+            "wrote {:?} package: {} notes, {} cards, {} media files",
+            self.format,
+            self.notes,
+            self.cards,
+            self.media.len()
+        );
+        Ok(out)
+    }
 
+    fn write_legacy<W: Write + Seek>(
+        &self,
+        zip: &mut ZipWriter<W>,
+        options: SimpleFileOptions,
+    ) -> Result<()> {
         zip.start_file("collection.anki2", options).map_err(zip_err)?;
         zip.write_all(&self.collection)?;
 
@@ -151,22 +189,56 @@ impl Package {
             };
             zip.start_file(i.to_string(), options.compression_method(method)).map_err(zip_err)?;
             let file = std::fs::File::open(path).map_err(Error::io(IoAction::Reading, path))?;
-            io::copy(&mut io::BufReader::new(file), &mut zip).map_err(Error::io(IoAction::Reading, path))?;
+            io::copy(&mut io::BufReader::new(file), zip).map_err(Error::io(IoAction::Reading, path))?;
         }
-        let out = zip.finish().map_err(zip_err)?;
-        log::debug!(
-            "wrote package: {} notes, {} cards, {} media files",
-            self.notes,
-            self.cards,
-            self.media.len()
-        );
-        Ok(out)
+        Ok(())
+    }
+
+    /// As Anki writes it: `meta`, the zstd-compressed collection, the
+    /// stand-in, media files `0`, `1`, … (zstd), and the `media` index.
+    fn write_latest<W: Write + Seek>(
+        &self,
+        zip: &mut ZipWriter<W>,
+        options: SimpleFileOptions,
+    ) -> Result<()> {
+        let stored = options.compression_method(CompressionMethod::Stored);
+        let put = |zip: &mut ZipWriter<W>, name: &str, options, bytes: &[u8]| -> Result<()> {
+            zip.start_file(name, options).map_err(zip_err)?;
+            Ok(zip.write_all(bytes)?)
+        };
+        // PackageMetadata { version: VERSION_LATEST }
+        put(zip, "meta", stored, &proto::Writer::new().varint(1, 3).finish())?;
+        put(zip, "collection.anki21b", stored, &zstd(&self.collection)?)?;
+        put(zip, "collection.anki2", options, self.update_notice.as_deref().unwrap_or_default())?;
+
+        let mut entries = proto::Writer::new();
+        for (i, (name, path)) in self.media.iter().enumerate() {
+            let data = std::fs::read(path).map_err(Error::io(IoAction::Reading, path))?;
+            put(zip, &i.to_string(), stored, &zstd(&data)?)?;
+            // MediaEntry { name, size, sha1 }
+            let entry = proto::Writer::new()
+                .string(1, name)
+                .varint(2, data.len() as u64)
+                .bytes(3, &sha1_smol::Sha1::from(&data).digest().bytes());
+            entries = entries.message(1, entry);
+        }
+        put(zip, "media", stored, &zstd(&entries.finish())?)
     }
 
     /// The package as bytes.
     pub fn to_vec(&self) -> Result<Vec<u8>> {
         Ok(self.write(io::Cursor::new(Vec::new()))?.into_inner())
     }
+}
+
+fn zip_err(err: zip::result::ZipError) -> Error {
+    Error::Apkg(err.into())
+}
+
+/// zstd at its default level, as Anki writes packages. Single-threaded,
+/// so equal input gives equal output.
+fn zstd(data: &[u8]) -> Result<Vec<u8>> {
+    Ok(zstd::bulk::compress(data, 0)?)
 }
 
 fn is_compressed(path: &std::path::Path) -> bool {
@@ -207,9 +279,17 @@ pub fn build(kura: &Kura, notes: &[Note], options: &Options) -> Result<Package> 
             Ok(PackedNote { rendered: render(notetype, note)?, notetype })
         })
         .collect::<Result<_>>()?;
-    let (collection, cards) = collection::build(&packed, options)?;
+    let schema = match options.format {
+        Format::Legacy => collection::Schema::Legacy11,
+        Format::Latest => collection::Schema::Latest18,
+    };
+    let (collection, cards) = collection::build(&packed, options.timestamp, schema)?;
+    let update_notice = match options.format {
+        Format::Legacy => None,
+        Format::Latest => Some(collection::update_notice(options.timestamp)?),
+    };
     let media = media(kura, &packed)?;
-    Ok(Package { collection, media, notes: packed.len(), cards })
+    Ok(Package { format: options.format, collection, update_notice, media, notes: packed.len(), cards })
 }
 
 static MEDIA_REF: LazyLock<Regex> =
@@ -294,7 +374,7 @@ mod tests {
     use crate::kura::fixture_root;
 
     fn package(kura: &Kura, timestamp: i64) -> Package {
-        build(kura, &kura.notes(), &Options { timestamp }).unwrap()
+        build(kura, &kura.notes(), &Options { timestamp, format: Format::Legacy }).unwrap()
     }
 
     #[test]
@@ -331,7 +411,7 @@ mod tests {
         let kura = Kura::open(&fixture_root()).unwrap();
         let mut notes = kura.notes();
         notes[0].id = None;
-        let err = build(&kura, &notes, &Options { timestamp: 0 }).unwrap_err();
+        let err = build(&kura, &notes, &Options { timestamp: 0, format: Format::Legacy }).unwrap_err();
         assert!(matches!(err, Error::NoteWithoutId { .. }), "{err:?}");
     }
 

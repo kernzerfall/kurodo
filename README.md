@@ -351,7 +351,12 @@ don't use kurodo. Built with the `apkg` feature
 ```fish
 kurodo export-apkg my-kura.apkg              # every note
 kurodo export-apkg n5.apkg tag:n5            # a query, as for `ls`
+kurodo export-apkg my-kura.apkg --format latest
 ```
+
+`--format legacy` (the default) imports into every Anki since 2.1, like
+Anki's own "Support older Anki versions"; `--format latest` is Anki's
+current, zstd-compressed format, for Anki 2.1.50 and later.
 
 Packages are **deterministic**: the same kura and timestamp give the same
 bytes. A note's Anki guid is its kurodo id, other ids are hashed from names,
@@ -372,8 +377,7 @@ With the `apkg` feature, `init` turns an Anki package into a **new** kura,
 once, to start from a deck you already have:
 
 ```fish
-# in Anki: Export → Anki Deck Package, "Support older Anki versions" checked
-# (a package from elsewhere: import it into Anki, e.g. in a spare profile, and export it that way)
+# in Anki: Export → Anki Deck Package (either format), or a package from elsewhere
 kurodo init ~/my-kura --from-apkg Japanese.apkg   # --name NAME: the root deck
 cd ~/my-kura; git init; kurodo check
 kurodo sync -n    # adopts the notes already in Anki (same first field), keeping reviews
@@ -397,7 +401,7 @@ whose cards sat in several decks follows its first card's deck.
 and extension points: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The `apkg` feature (`--features apkg`, or `--all-features`) adds
-`export-apkg` and `init --from-apkg`; it compiles SQLite from source, so it needs a C compiler.
+`export-apkg` and `init --from-apkg`; it compiles SQLite and zstd from source, so it needs a C compiler.
 
 `packaging/release.sh` builds the release archives into `dist/`: a static
 Linux binary (`x86_64-linux.tar.gz`) and a Windows one (`x86_64-windows.zip`),
