@@ -264,9 +264,7 @@ kurodo mv 9c16 0e88 --to lotr
 kurodo rm (kurodo ls --ids tag:old)  # $(…) in bash/zsh
 ```
 
-Anki packages (`.apkg`) have their own binary, `kurodo-apkg`: see
-[Starting from an Anki deck](#starting-from-an-anki-deck) and
-[Publishing](#publishing-apkg).
+Anki packages (`.apkg`): [`kurodo-apkg`](#anki-packages).
 
 ### Existing words
 
@@ -344,58 +342,40 @@ about media referenced in fields but missing from `media/`.
   notes get a move to their deck. Anki's Tools → Check Database repairs them too.
 - A note open in Anki's browser can't be updated; close it before syncing.
 
-## Publishing (.apkg)
+## Anki packages
 
-A kura repository can publish its decks as Anki packages for people who
-don't use kurodo, e.g. from CI. That is `kurodo-apkg`, a separate binary
-(in the release archives, or `cargo install --git … kurodo-apkg`):
+`kurodo-apkg`, a separate binary, reads and writes `.apkg` files. It is for
+starting a kura and publishing one, not for keeping your own Anki in step:
+that is `sync`.
+
+### Starting from a deck
 
 ```fish
-kurodo-apkg export my-kura.apkg              # every note of the kura here
-kurodo-apkg export n5.apkg tag:n5            # a query, as for `kurodo ls`
+kurodo-apkg init ~/my-kura --from Japanese.apkg   # --name NAME: the root deck
+cd ~/my-kura; git init; kurodo sync -n            # adopts the notes already in Anki
+```
+
+`init` only creates a **new** kura (in a new or empty directory, outside any
+kura) and never overwrites a file; it can't feed Anki back into an existing
+one. Same package, same kura: notes keep their kurodo ids, or get ids
+derived from their Anki guid; one deck file per deck and note type; field
+HTML kept as is. Cloze note types and fields named `Deck`, `Tags` or `Id`
+are refused.
+
+### Publishing
+
+```fish
+kurodo-apkg export my-kura.apkg              # every note
+kurodo-apkg export n5.apkg tag:n5            # a query, as for `ls`
 kurodo-apkg export my-kura.apkg --format latest
 ```
 
-`--format legacy` (the default) imports into every Anki since 2.1, like
-Anki's own "Support older Anki versions"; `--format latest` is Anki's
-current, zstd-compressed format, for Anki 2.1.50 and later.
-
-Packages are **deterministic**: the same kura and timestamp give the same
-bytes. A note's Anki guid is its kurodo id, other ids are hashed from names,
-and every modification time is the timestamp: `--timestamp SECONDS`,
-`$SOURCE_DATE_EPOCH`, or by default the last git commit that touched the kura.
-Notes need ids, so `kurodo sync` (or `kurodo add`) must have given them one.
-
-Importing a newer package updates the notes of an older one; an older or
-equal one changes nothing. An import never deletes, so notes and decks a
-release drops stay with people who imported them. When a release changes a
-note type's fields or templates, import it with *Merge note types* and
-*Update notes: Always*; otherwise Anki copies the note type and skips its
-notes. To keep your own Anki in step with a kura, use `sync`.
-
-## Starting from an Anki deck
-
-`kurodo-apkg init` turns an Anki package into a **new** kura, once, to start
-from a deck you already have:
-
-```fish
-# in Anki: Export → Anki Deck Package (either format), or a package from elsewhere
-kurodo-apkg init ~/my-kura --from Japanese.apkg   # --name NAME: the root deck
-cd ~/my-kura; git init; kurodo check
-kurodo sync -n    # adopts the notes already in Anki (same first field), keeping reviews
-```
-
-It is a bootstrap, not a way back from Anki: it only writes into a new or
-empty directory outside any kura, never overwrites a file, and never reads
-Anki into an existing kura. From then on the kura is the source of truth.
-
-The result is deterministic. Notes keep the kurodo ids of packages made by
-`kurodo-apkg export` and otherwise get ids derived from their Anki guid; there is one
-deck file per deck and note type, tags all of a file's notes share go on its
-`tags` line, and field HTML is kept as is (`<br>` becomes a line break, no
-markup). The kura's name is the top-level deck all notes share, or `--name`.
-Cloze note types and fields named `Deck`, `Tags` or `Id` are refused. A note
-whose cards sat in several decks follows its first card's deck.
+`--format legacy` (default) imports into every Anki since 2.1; `latest` is
+Anki's current format (2.1.50+). Same kura and timestamp, same bytes. The
+timestamp (`--timestamp`, `$SOURCE_DATE_EPOCH`, else the kura's last git
+commit) must grow between releases: an import updates notes only from an
+older package, and never deletes. When a release changes a note type, import
+it with *Merge note types* and *Update notes: Always*.
 
 ## Development
 
