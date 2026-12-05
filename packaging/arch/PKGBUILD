@@ -26,7 +26,7 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release --all-features
-  cargo about generate --frozen --fail -c packaging/about.toml \
+  cargo about generate --frozen --all-features --fail -c packaging/about.toml \
     -o packaging/THIRD-PARTY-LICENSES packaging/about.hbs
 }
 
