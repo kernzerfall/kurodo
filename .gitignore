@@ -4,6 +4,14 @@
 # Generated while packaging (see packaging/about.toml)
 /packaging/THIRD-PARTY-LICENSES
 
+# makepkg output in packaging/arch: build dirs, the git clone of the
+# source, built packages (and .sig), logs
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/kurodo/
+/packaging/arch/*.pkg.tar.*
+/packaging/arch/*.log
+
 # Editors
 *.swp
 *.swo
