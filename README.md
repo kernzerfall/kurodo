@@ -33,18 +33,23 @@ $$\mathrm{sync} = \mathrm{apply} \circ \mathrm{plan}\big(\mathrm{render}(K),\ \m
 
 and a dry run replaces $\mathrm{apply}$ with $\mathrm{print}$.
 
-| | kura | Anki |
-|---|:---:|:---:|
-| fields, templates, CSS | **source** | copy |
-| decks, tags | **source** | copy |
-| reviews, intervals, due dates | | **source** |
-
 Any card layout works. Fields can carry **ruby** (`[漢字|かんじ]` → furigana,
 `[汉字|hànzì]` → pinyin), a **highlight** (`<<…>>`), and a **pitch pattern**
 (`LHL`) drawn as a graph over a reading.
 
 kurodo finds its kura by walking up from the current directory to the first
 `kura.kdl`. `--kura DIR` or `KURODO_KURA=DIR` overrides that.
+
+### Design
+
+Two properties are fixed and will not change:
+
+- **Stateless.** kurodo keeps no database, cache or sync state. Everything it
+  knows, ids included, is human-readable plaintext in the kura; a sync compiles
+  the kura into Anki, nothing more.
+- **One-way.** Sync runs kura → Anki, never back. The files in git are the
+  single source of truth, written and edited by hand, so they stay
+  readable: one KDL block per note, not a wall of CSV or JSON.
 
 ## Setup
 
