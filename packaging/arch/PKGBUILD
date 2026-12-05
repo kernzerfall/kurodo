@@ -10,8 +10,10 @@ license=('EUPL-1.2')
 depends=('glibc' 'libgcc')
 makedepends=('cargo' 'cargo-about' 'git')
 optdepends=('anki: the app kurodo syncs into, with the AnkiConnect add-on')
-source=("git+$url.git#tag=v$pkgver")
+source=("git+$url.git#tag=v$pkgver?signed")
 sha256sums=('SKIP')
+# key: https://github.com/kernzerfall.gpg
+validpgpkeys=('5197F836293B4457C0A67B1253685B8591A01087')
 
 prepare() {
   cd "$pkgname"

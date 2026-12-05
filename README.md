@@ -55,6 +55,26 @@ kurodo finds its kura by walking up from the current directory to the first
 Notes already in Anki without a kurodo id (e.g. from an `.apkg`) are
 **adopted** on the first sync when their `dupe-key` matches, keeping their reviews.
 
+<details>
+<summary>Trusting signed packages</summary>
+
+Packages are signed with the key `5197 F836 293B 4457 C0A6  7B12 5368 5B85 91A0 1087`,
+published at <https://github.com/kernzerfall.gpg>. Get it with:
+
+```sh
+curl -fsSL https://github.com/kernzerfall.gpg > kurodo.asc
+```
+
+**pacman** checks the `.pkg.tar.zst.sig` next to the package:
+
+```sh
+sudo pacman-key --add kurodo.asc
+sudo pacman-key --lsign-key 5197F836293B4457C0A67B1253685B8591A01087
+sudo pacman -U kurodo-*.pkg.tar.zst
+```
+
+</details>
+
 ## A kura
 
 ```
