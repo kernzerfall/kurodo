@@ -2,6 +2,9 @@
 //! into Anki without kurodo. Meant for kura repositories that publish their
 //! decks; people who keep a kura themselves use [`crate::sync`].
 //!
+//! The one way back is [`bootstrap`]: a package as the files of a *new*
+//! kura, to start from an existing deck. It never touches an existing kura.
+//!
 //! [`build`] makes a [`Package`] in memory; [`Package::write`] streams it as a
 //! zip into any writer the caller provides. Nothing touches the file system
 //! except reading media files.
@@ -30,8 +33,11 @@
 //! The package uses Anki's legacy collection format (`collection.anki2`,
 //! schema 11), which every Anki version since 2.1 imports.
 
+mod bootstrap;
 mod collection;
 mod template;
+
+pub use bootstrap::{BootstrapOptions, BootstrapWarning, NewKura, bootstrap};
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Seek, Write};
@@ -66,6 +72,26 @@ pub enum ApkgError {
     /// unlikely; renaming one of them helps.
     #[error("{what} {a:?} and {b:?} would get the same Anki id")]
     IdCollision { what: &'static str, a: String, b: String },
+
+    // Reading packages (bootstrap).
+    /// Anki's newer package format, which only newer Anki reads.
+    #[error(
+        "this package uses Anki's newer format (collection.anki21b); export it again \
+         with \"Support older Anki versions\" checked"
+    )]
+    NewFormat,
+    #[error("not an Anki package: it holds no collection")]
+    NoCollection,
+    #[error("malformed Anki package: {0}")]
+    Malformed(String),
+    /// Cloze note types aren't supported by kurodo.
+    #[error("note type {notetype:?} is a cloze note type, which kurodo doesn't support")]
+    Cloze { notetype: String },
+    #[error("note type {notetype:?} has a field {field:?}, a name kurodo reserves; rename it in Anki first")]
+    ReservedField { notetype: String, field: String },
+    /// The notes are spread over several top-level decks; a kura has one root.
+    #[error("the notes are in several top-level decks ({}), but a kura has one root deck", roots.join(", "))]
+    NoCommonDeck { roots: Vec<String> },
 }
 
 /// An Anki package, ready to [`write`](Package::write).

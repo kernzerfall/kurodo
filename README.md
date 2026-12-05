@@ -254,6 +254,7 @@ template shows one or the other:
 | `kurodo sync` | push to Anki (`-n`, `--prune`, `--ankiweb`) |
 | `kurodo export` | all notes as JSON, fields rendered |
 | `kurodo export-apkg FILE [QUERY…]` | an Anki package for publishing ([feature `apkg`](#publishing-apkg)) |
+| `kurodo init DIR --from-apkg FILE` | a new kura from an Anki package, once ([feature `apkg`](#starting-from-an-anki-deck)) |
 
 IDs take any unique prefix (`kurodo edit 9c16`); deck files any unique name
 (`core`, `books/lotr`, `lotr`).
@@ -365,13 +366,37 @@ note type's fields or templates, import it with *Merge note types* and
 *Update notes: Always*; otherwise Anki copies the note type and skips its
 notes. To keep your own Anki in step with a kura, use `sync`.
 
+## Starting from an Anki deck
+
+With the `apkg` feature, `init` turns an Anki package into a **new** kura,
+once, to start from a deck you already have:
+
+```fish
+# in Anki: Export → Anki Deck Package, "Support older Anki versions" checked
+kurodo init ~/my-kura --from-apkg Japanese.apkg   # --name NAME: the root deck
+cd ~/my-kura; git init; kurodo check
+kurodo sync -n    # adopts the notes already in Anki (same first field), keeping reviews
+```
+
+It is a bootstrap, not a way back from Anki: it only writes into a new or
+empty directory outside any kura, never overwrites a file, and never reads
+Anki into an existing kura. From then on the kura is the source of truth.
+
+The result is deterministic. Notes keep the kurodo ids of packages made by
+`export-apkg` and otherwise get ids derived from their Anki guid; there is one
+deck file per deck and note type, tags all of a file's notes share go on its
+`tags` line, and field HTML is kept as is (`<br>` becomes a line break, no
+markup). The kura's name is the top-level deck all notes share, or `--name`.
+Cloze note types and fields named `Deck`, `Tags` or `Id` are refused. A note
+whose cards sat in several decks follows its first card's deck.
+
 ## Development
 
 `cargo test` runs offline against the fixture kura. Code layout, data flow
 and extension points: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The `apkg` feature (`--features apkg`, or `--all-features`) adds
-`export-apkg`; it compiles SQLite from source, so it needs a C compiler.
+`export-apkg` and `init --from-apkg`; it compiles SQLite from source, so it needs a C compiler.
 
 `packaging/release.sh` builds the release archives into `dist/`: a static
 Linux binary (`x86_64-linux.tar.gz`) and a Windows one (`x86_64-windows.zip`),

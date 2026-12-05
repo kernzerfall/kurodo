@@ -120,6 +120,18 @@ pub fn string_prop<'a>(node: &'a KdlNode, key: &str) -> Option<&'a str> {
 
 // ------------------------------------------------------------------ writing
 
+/// A node name as written: bare when that is unambiguous (`Word`,
+/// `例文`), else quoted (`"Front Side"`, `"1st"`).
+pub fn identifier(name: &str) -> String {
+    let bare = name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c))
+        && !["true", "false", "null", "inf", "nan"].contains(&name);
+    match bare {
+        true => name.to_owned(),
+        false => quoted(name),
+    }
+}
+
 /// A single-line KDL string literal: `"text"` with escapes.
 pub fn quoted(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -229,6 +241,16 @@ mod tests {
         for s in samples {
             assert_eq!(read_back(&literal(s, 1)), s, "literal: {}", literal(s, 1));
         }
+    }
+
+    #[test]
+    fn identifiers_are_quoted_when_needed() {
+        for name in ["Word", "例文", "Front Side", "1st", "null", "a{b}", "x=y"] {
+            let node = parse_node(&format!("{} \"v\"", identifier(name))).unwrap();
+            assert_eq!(super::name(&node), name);
+        }
+        assert_eq!(identifier("Word"), "Word");
+        assert_eq!(identifier("Front Side"), "\"Front Side\"");
     }
 
     #[test]

@@ -84,6 +84,14 @@ pub enum Command {
 
     /// Interactive browser (also the default when no command is given).
     Tui,
+
+    /// Create a new kura from an Anki package, once, to start from an existing deck.
+    ///
+    /// Writes only into a new or empty directory, outside any kura. It never
+    /// reads Anki into an existing kura: from then on the kura is the source of
+    /// truth, and `sync` sends it to Anki.
+    #[cfg(feature = "apkg")]
+    Init(InitArgs),
 }
 
 #[derive(Args, Clone, Copy, Default)]
@@ -181,4 +189,19 @@ pub struct ExportApkgArgs {
     /// Default: the time of the last git commit that touched the kura.
     #[arg(long, value_name = "SECONDS", env = "SOURCE_DATE_EPOCH")]
     pub timestamp: Option<i64>,
+}
+
+#[cfg(feature = "apkg")]
+#[derive(Args)]
+pub struct InitArgs {
+    /// Directory for the new kura; must not exist yet, or be empty.
+    pub dir: PathBuf,
+    /// The Anki package to start from. In Anki: Export, "Anki Deck Package",
+    /// with "Support older Anki versions" checked.
+    #[arg(long, value_name = "FILE", required = true)]
+    pub from_apkg: PathBuf,
+    /// The kura's name: its root deck in Anki.
+    /// Default: the top-level deck all notes share.
+    #[arg(long)]
+    pub name: Option<String>,
 }

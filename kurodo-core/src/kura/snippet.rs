@@ -36,7 +36,8 @@ pub fn generate(
 ) -> Result<KdlNode> {
     let field_lines = nt.field_names().filter_map(|name| {
         let value = fields.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())?;
-        (!value.trim().is_empty()).then(|| format!("{INDENT}{name} {}\n", kdl_ext::literal(value, 1)))
+        (!value.trim().is_empty())
+            .then(|| format!("{INDENT}{} {}\n", kdl_ext::identifier(name), kdl_ext::literal(value, 1)))
     });
     let deck_line = deck.map(|d| format!("{INDENT}deck {}\n", kdl_ext::quoted(d)));
     let tags_line = (!tags.is_empty()).then(|| {
@@ -50,7 +51,7 @@ pub fn generate(
 /// Starting text for a new note: every field empty, plus the given deck
 /// override and tags.
 pub fn blank(nt: &NoteType, deck: Option<&str>, tags: &[String]) -> String {
-    let fields = nt.field_names().map(|name| format!("{INDENT}{name} \"\"\n"));
+    let fields = nt.field_names().map(|name| format!("{INDENT}{} \"\"\n", kdl_ext::identifier(name)));
     let deck = deck.map(|d| format!("{INDENT}deck {}\n", kdl_ext::quoted(d)));
     let tags = (!tags.is_empty()).then(|| {
         let quoted: Vec<String> = tags.iter().map(|t| kdl_ext::quoted(t)).collect();

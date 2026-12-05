@@ -70,6 +70,7 @@ kurodo-core/src/       the library
 ├── apkg/              Anki packages (feature `apkg`): deterministic, built in memory
 │   ├── mod.rs           build() → Package; Package::write streams the zip into any Write + Seek
 │   ├── collection.rs    collection.anki2 (schema 11) in an in-memory SQLite database
+│   ├── bootstrap.rs     a package → the files of a new kura, in memory (for `init --from-apkg`)
 │   └── template.rs      which cards a note gets: Anki's "front shows a field" rule
 ├── anki/              AnkiConnect: transport (client.rs), typed actions (api.rs)
 ├── markup.rs          ruby [base|ruby] and highlight <<…>>, as a rule table
