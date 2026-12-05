@@ -2,7 +2,7 @@
 
 # Architecture
 
-蔵人 · one Rust binary · pure core, I/O at the edges
+蔵人 · a library and a frontend · pure core, I/O at the edges
 
 [Layout](#layout) · [Data flow](#data-flow) · [Sync](#sync) · [Conventions](#conventions) · [Extending](#extending) · [Testing](#testing)
 
@@ -14,20 +14,42 @@ Most of kurodo is plain functions over plain data. Files, AnkiConnect and the
 terminal are touched only at the edges, so everything in between is testable
 without Anki.
 
+The repository is a Cargo workspace of two crates; the root `Cargo.toml`
+holds only what they share (version, license, release profile):
+
+- **`kurodo-core`** (library): the kura, rendering, search and sync. It is
+  meant to be embedded in other tools (an mpv mining script, …), so it never
+  prints, never reads the environment or the working directory, and returns
+  typed errors. It opens the kura directory it is given; debug output goes
+  through the `log` crate.
+- **`kurodo`** (binary, in `kurodo/`): the user interface. It finds
+  the kura, parses arguments, asks questions, runs `$EDITOR` and the TUI,
+  and prints. Hints that name kurodo's commands and flags (`see kurodo
+  list`, `--file`, `sync --prune`) are added here, on top of the library's
+  errors and warnings.
+
 ## Layout
 
 ```
-src/
+kurodo/src/            the CLI and TUI
 ├── main.rs            entry point, module map
 ├── cli.rs             clap definitions: every flag and its help text
+├── locate.rs          find the kura: --kura / KURODO_KURA, else walk up from $PWD
 ├── commands/          one file per subcommand; thin, mostly printing
+│   └── mod.rs           dispatch; lookups in CLI terms (cwd-relative paths, hints)
 ├── tui/               interactive browser
 │   ├── app.rs           state and key handling (no drawing)
 │   ├── view.rs          drawing (no state changes)
 │   └── mod.rs           event loop; hands the terminal to $EDITOR / sync
+├── columns.rs         aligned columns, CJK-width aware
+└── editor.rs          run $EDITOR on a note until it parses; y/n prompts
+
+kurodo-core/src/       the library
+├── lib.rs             crate docs, re-exports
+├── error.rs           Error and the specific error types it wraps
 ├── kura/              the kura on disk
 │   ├── mod.rs           Kura: open, find notes, resolve deck files, save
-│   ├── config.rs        kura.kdl: discovery (walk up from $PWD), settings
+│   ├── config.rs        kura.kdl: settings
 │   ├── notetype.rs      notetype.kdl + templates + CSS → NoteType
 │   ├── depot.rs         the kura's deck tree: d ↦ name::d, case-insensitive
 │   ├── deck_file.rs     one deck file: header + note nodes, format-preserving
@@ -44,14 +66,12 @@ src/
 │   ├── decks.rs         plan deck creation and deletion   pure
 │   ├── plan.rs          Change, Plan; how they print
 │   ├── apply.rs         send a plan to Anki
-│   └── mod.rs           fetch → plan, glued together
+│   └── mod.rs           the steps (preflight → connect → assign ids → plan → apply), and run()
 ├── anki/              AnkiConnect: transport (client.rs), typed actions (api.rs)
 ├── markup.rs          ruby [base|ruby] and highlight <<…>>, as a rule table
 ├── pitch.rs           pitch patterns: mora splitting, validation, SVG
 ├── query.rs           search language for `ls` and the TUI filter
-├── kdl_ext.rs         KDL helpers: located errors, strict accessors, literals
-├── columns.rs         aligned columns, CJK-width aware
-└── editor.rs          run $EDITOR on a note until it parses
+└── kdl_ext.rs         KDL helpers: located errors, strict accessors, literals
 ```
 
 ## Data flow
@@ -78,7 +98,10 @@ in `edit.rs`; `Kura::save` writes back the documents that are dirty.
                     kura decks  ┘                        └──print──▶ dry run
 ```
 
-Fetch is the only read, apply the only write. Planning is a function
+The whole sync lives in the library: `sync::run` does every step, and the
+CLI calls the steps one by one only to print between them (and to stop
+after planning in a dry run). Fetch is the only read, apply the only write.
+Planning is a function
 
 $$\mathrm{plan} : \mathrm{Rendered}^* \times \mathrm{AnkiState} \to \mathrm{Change}^* \times \mathrm{Warning}^*$$
 
@@ -115,25 +138,33 @@ count, and its note gets a move to its kura deck.
   `Plan`; their tests need no Anki.
 - **Decks compare like Anki's.** Use `depot::same_deck` and
   `depot::at_or_below`, never `==` on deck names.
-- **Errors.** `anyhow` with context; KDL errors carry `file:line:column`.
-  Kura problems are `Issue`s (error or warning), not early exits, so `check`
-  reports all of them at once.
+- **Errors.** The library returns typed errors (`kurodo_core::Error` and
+  the types it wraps); an error's message describes it alone and its cause
+  is its `source()`, so `{:#}` reads `decks/core.kdl:#3: pitch pattern …`.
+  KDL errors carry `file:line:column`. The CLI uses `anyhow` on top. Kura
+  problems are `Issue`s (error or warning), not early exits, so `check`
+  reports all of them at once. Sync warnings and apply failures are typed
+  too (`sync::Warning`, `sync::Failure`).
+- **The library is quiet.** No printing, no prompts, no environment or
+  working directory; `log::debug!` at most.
 
 ## Extending
 
 | to add | touch |
 |---|---|
 | a field option | `FieldDef` and `read_fields` in `kura/notetype.rs`; `ensure_only_props` lists allowed keys |
+| a library error | a variant in `error.rs` (or the module's own error type), message without its cause |
 | markup | one `Rule` in `markup.rs` (pattern, HTML, plain text) |
 | a field derived from others (like `pitch-of`) | `sync::render_field` (used by sync, `show --html`, `export`); validation in `issues::note_problems` |
-| a subcommand | a variant in `cli.rs`, a file in `commands/`, a line in `commands/mod.rs` |
+| a subcommand | a variant in `cli.rs`, a file in `kurodo/src/commands/`, a line in `commands/mod.rs` |
 | an AnkiConnect action | a typed method in `anki/api.rs` |
 | a sync step | a `Change` in `plan.rs`, a pure planner, its place in `apply.rs` |
 
 ## Testing
 
-`cargo test` runs offline. Unit tests sit next to their code: markup, query
-parsing, KDL literal round-trips, snippets, pitch, deck naming, sync planning
-(schema, notes, decks), and a TUI render through ratatui's `TestBackend`.
-The fixture kura in `tests/fixtures/kura` mixes two note types that share a
-CSS file.
+`cargo test` runs offline and covers both crates. Unit tests sit next to
+their code: markup, query parsing, KDL literal round-trips, snippets, pitch,
+deck naming, sync planning (schema, notes, decks), kura discovery, and a TUI
+render through ratatui's `TestBackend`. The fixture kura in
+`kurodo-core/tests/fixtures/kura` mixes two note types that share a CSS
+file.

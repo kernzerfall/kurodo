@@ -1,0 +1,16 @@
+[package]
+name = "kurodo"
+version.workspace = true
+edition.workspace = true
+description = "Anki depot manager: keep notes, note types and styling as plain KDL files, manage them in the terminal, sync them to Anki. Built-in ruby (furigana) markup."
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+kurodo-core = { path = "../kurodo-core" }
+anyhow = "1"
+clap = { version = "4.6", features = ["derive", "env"] }
+ratatui = "0.30"
+serde_json = "1"
+unicode-width = "0.2"

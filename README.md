@@ -96,7 +96,7 @@ my-kura/
 └── media/                 files referenced from fields
 ```
 
-`tests/fixtures/kura/` is a small complete example.
+`kurodo-core/tests/fixtures/kura/` is a small complete example.
 
 ### `kura.kdl`
 
