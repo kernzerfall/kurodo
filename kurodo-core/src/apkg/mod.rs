@@ -76,8 +76,9 @@ pub enum ApkgError {
     // Reading packages (bootstrap).
     /// Anki's newer package format, which only newer Anki reads.
     #[error(
-        "this package uses Anki's newer format (collection.anki21b); export it again \
-         with \"Support older Anki versions\" checked"
+        "this package uses Anki's newer format (collection.anki21b), which kurodo can't read; \
+         export it again with \"Support older Anki versions\" checked. If it isn't yours \
+         (e.g. a shared deck), import it into Anki first, ideally in a spare profile, then export it with that option checked"
     )]
     NewFormat,
     #[error("not an Anki package: it holds no collection")]

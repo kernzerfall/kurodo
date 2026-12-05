@@ -373,6 +373,7 @@ once, to start from a deck you already have:
 
 ```fish
 # in Anki: Export → Anki Deck Package, "Support older Anki versions" checked
+# (a package from elsewhere: import it into Anki, e.g. in a spare profile, and export it that way)
 kurodo init ~/my-kura --from-apkg Japanese.apkg   # --name NAME: the root deck
 cd ~/my-kura; git init; kurodo check
 kurodo sync -n    # adopts the notes already in Anki (same first field), keeping reviews
