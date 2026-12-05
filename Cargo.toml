@@ -4,7 +4,7 @@ resolver = "3"
 
 # Shared by both crates. packaging/release.sh reads the version from here.
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 repository = "https://github.com/kernzerfall/kurodo"
 license = "EUPL-1.2"

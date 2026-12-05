@@ -1,7 +1,7 @@
 # Maintainer: kernzerfall
 
 pkgname=kurodo
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Anki notes, note types and styling as KDL files in git, synced into Anki'
 arch=('x86_64' 'aarch64')
