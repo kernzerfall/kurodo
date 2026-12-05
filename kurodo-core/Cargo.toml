@@ -12,7 +12,14 @@ getrandom = "0.2"
 kdl = "6.7"
 log = "0.4"
 regex = "1"
+rusqlite = { version = "0.43.0", features = ["bundled", "serialize"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha1_smol = { version = "1.0.1", optional = true }
 thiserror = "2"
 ureq = { version = "2", features = ["json"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"], optional = true }
+
+[features]
+# Building .apkg packages (adds SQLite, compiled from source, and zip).
+apkg = ["dep:rusqlite", "dep:zip", "dep:sha1_smol"]

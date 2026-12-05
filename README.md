@@ -253,6 +253,7 @@ template shows one or the other:
 | `kurodo check` | validate offline; exit ≠ 0 on errors |
 | `kurodo sync` | push to Anki (`-n`, `--prune`, `--ankiweb`) |
 | `kurodo export` | all notes as JSON, fields rendered |
+| `kurodo export-apkg FILE [QUERY…]` | an Anki package for publishing ([feature `apkg`](#publishing-apkg)) |
 
 IDs take any unique prefix (`kurodo edit 9c16`); deck files any unique name
 (`core`, `books/lotr`, `lotr`).
@@ -340,10 +341,37 @@ about media referenced in fields but missing from `media/`.
   notes get a move to their deck. Anki's Tools → Check Database repairs them too.
 - A note open in Anki's browser can't be updated; close it before syncing.
 
+## Publishing (.apkg)
+
+A kura repository can publish its decks as Anki packages for people who
+don't use kurodo. Built with the `apkg` feature
+(`cargo install --git … --features apkg`):
+
+```fish
+kurodo export-apkg my-kura.apkg              # every note
+kurodo export-apkg n5.apkg tag:n5            # a query, as for `ls`
+```
+
+Packages are **deterministic**: the same kura and timestamp give the same
+bytes. A note's Anki guid is its kurodo id, other ids are hashed from names,
+and every modification time is the timestamp: `--timestamp SECONDS`,
+`$SOURCE_DATE_EPOCH`, or by default the last git commit that touched the kura.
+Notes need ids, so `kurodo sync` (or `kurodo add`) must have given them one.
+
+Importing a newer package updates the notes of an older one; an older or
+equal one changes nothing. An import never deletes, so notes and decks a
+release drops stay with people who imported them. When a release changes a
+note type's fields or templates, import it with *Merge note types* and
+*Update notes: Always*; otherwise Anki copies the note type and skips its
+notes. To keep your own Anki in step with a kura, use `sync`.
+
 ## Development
 
 `cargo test` runs offline against the fixture kura. Code layout, data flow
 and extension points: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+The `apkg` feature (`--features apkg`, or `--all-features`) adds
+`export-apkg`; it compiles SQLite from source, so it needs a C compiler.
 
 `packaging/release.sh` builds the release archives into `dist/`: a static
 Linux binary (`x86_64-linux.tar.gz`) and a Windows one (`x86_64-windows.zip`),

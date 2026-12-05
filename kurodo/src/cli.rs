@@ -73,6 +73,15 @@ pub enum Command {
     /// Print all notes as JSON, with fields rendered to the HTML sent to Anki.
     Export,
 
+    /// Write notes as an Anki package (.apkg), e.g. to publish a kura.
+    /// To keep your own Anki up to date, use `sync` instead.
+    ///
+    /// Importing a newer package updates the notes of an older one. If a
+    /// release changes a note type's fields or templates, import it with
+    /// "Merge note types" and "Update notes: Always".
+    #[cfg(feature = "apkg")]
+    ExportApkg(ExportApkgArgs),
+
     /// Interactive browser (also the default when no command is given).
     Tui,
 }
@@ -155,4 +164,21 @@ pub struct NewDeckArgs {
     /// Tag for every note in the file (repeatable).
     #[arg(short = 't', long = "tag")]
     pub tags: Vec<String>,
+}
+
+#[cfg(feature = "apkg")]
+#[derive(Args)]
+#[command(after_long_help = kurodo_core::query::HELP)]
+pub struct ExportApkgArgs {
+    /// File to write, e.g. `my-kura.apkg`.
+    pub output: PathBuf,
+    /// Export only notes matching these search terms (see `kurodo help list`). Default: all.
+    pub query: Vec<String>,
+    /// Modification time of everything in the package, in seconds since 1970.
+    /// Importing a package updates notes only from an older one, so this must
+    /// grow from release to release. Equal input and timestamp give a
+    /// byte-identical package.
+    /// Default: the time of the last git commit that touched the kura.
+    #[arg(long, value_name = "SECONDS", env = "SOURCE_DATE_EPOCH")]
+    pub timestamp: Option<i64>,
 }

@@ -10,6 +10,8 @@ mod check;
 mod decks;
 pub mod edit;
 mod export;
+#[cfg(feature = "apkg")]
+mod export_apkg;
 mod list;
 mod move_notes;
 mod new_deck;
@@ -41,6 +43,8 @@ pub fn run(cli: Cli) -> Result<ExitCode> {
         Command::Types => done(decks::run_types(&kura)),
         Command::NewDeck(args) => done(new_deck::run(&mut kura, &args)),
         Command::Export => done(export::run(&kura)),
+        #[cfg(feature = "apkg")]
+        Command::ExportApkg(args) => done(export_apkg::run(&kura, &args)),
         Command::Tui => done(tui::run(kura)),
     }
 }
